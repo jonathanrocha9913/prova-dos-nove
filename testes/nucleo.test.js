@@ -1,4 +1,4 @@
-// Testes do núcleo da sessão (Issue #14): arquivo + ajustes -> estado visível.
+// Testes do núcleo da sessão (Issues #14 e #15): arquivo + ajustes -> estado visível.
 // Rodar: node --test testes/
 'use strict';
 
@@ -250,7 +250,7 @@ test('obterEstudo devolve o estudo pela chave e null quando não existe', () => 
 });
 
 test('o núcleo exporta só o que a interface e os testes usam', () => {
-  ['decodificarBytes', 'importarCsv', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao',
+  ['decodificarBytes', 'importarCsv', 'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao',
     'criarTema', 'renomearTema', 'excluirTema', 'vincularAchado', 'desvincularAchado',
     'temasDoAchado', 'avisosDoAchado', 'temasOrdenados', 'contagens']
     .forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
@@ -472,7 +472,7 @@ test('codificação Windows-1252 é aceita quando o UTF-8 falha', () => {
   // "ação" em Windows-1252: 0xE7 0xE3 0x6F... bytes inválidos em UTF-8 isolados
   const bytes = Buffer.from([0x61, 0xE7, 0xE3, 0x6F]); // a, ç, ã, o em Windows-1252
   const decodificado = Nucleo.decodificarBytes(bytes);
-  assert.equal(decodificado, 'açã' + 'o', 'decodifica como Windows-1252');
+  assert.equal(decodificado, 'a\u00e7\u00e3' + 'o', 'decodifica como Windows-1252');
 });
 
 test('BOM de UTF-8 é removido da leitura', () => {
@@ -480,4 +480,215 @@ test('BOM de UTF-8 é removido da leitura', () => {
   const estado = importar(comBom);
   assert.equal(estado.resumo.achados, 1, 'cabeçalho reconhecido com BOM');
   assert.equal(estado.resumo.colunasReconhecidas, 3, '3 colunas reconhecidas');
+});
+
+// --- 7. Importação tolerante de CSV (Issue #15) --------------------------
+
+test('separadores (; e ,) e codificações (UTF-8, UTF-8 com BOM, Windows-1252) produzem o mesmo estado com acentos corretos', () => {
+  const pontoEVirgula = [
+    'id_estudo;autor_ano;pais;populacao;tema;direcao;resultado;trecho_fonte',
+    'E1;"Ação & Saúde (2021)";"São Tomé";"Atenção básica — população idosa";"Adesão à medicação";a favor;"Redução de 12,5% na internação";"Atenção básica reduziu internações em 12,5%"',
+    'E2;"Coração & Vínculo (2022)";"México";"Adultos hipertensos";;neutro;"Sem diferença (p = 0,48)";"Não houve diferença entre os grupos"'
+  ].join('\r\n');
+
+  const virgula = [
+    'id_estudo,autor_ano,pais,populacao,tema,direcao,resultado,trecho_fonte',
+    'E1,"Ação & Saúde (2021)","São Tomé","Atenção básica — população idosa","Adesão à medicação",a favor,"Redução de 12,5% na internação","Atenção básica reduziu internações em 12,5%"',
+    'E2,"Coração & Vínculo (2022)","México","Adultos hipertensos",,neutro,"Sem diferença (p = 0,48)","Não houve diferença entre os grupos"'
+  ].join('\n');
+
+  // Em Windows-1252, o travessão '—' (U+2014) corresponde ao byte 0x97.
+  function paraWin1252(texto) {
+    return Buffer.from(texto.replace(/\u2014/g, '\x97'), 'latin1');
+  }
+
+  const variantes = [
+    Buffer.from(pontoEVirgula, 'utf8'),
+    Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(pontoEVirgula, 'utf8')]),
+    paraWin1252(pontoEVirgula),
+    Buffer.from(virgula, 'utf8'),
+    Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(virgula, 'utf8')]),
+    paraWin1252(virgula)
+  ];
+
+  const estados = variantes.map(bytes => importar(Nucleo.decodificarBytes(bytes)));
+  const referencia = estados[0];
+  assert.equal(referencia.achados[0].autorAno, 'Ação & Saúde (2021)', 'acentos em autor_ano');
+  assert.equal(referencia.estudos[0].contexto.pais, 'São Tomé', 'acento em pais');
+  assert.equal(referencia.estudos[0].contexto.populacao, 'Atenção básica — população idosa', 'acentos e travessão');
+  estados.forEach((est, idx) => {
+    assert.deepEqual(est, referencia, 'variante ' + idx + ' produz exatamente o mesmo estado');
+  });
+});
+
+test('detector de separador ignora o outro separador dentro de aspas no cabeçalho', () => {
+  const texto = '"Coluna, com, varias, virgulas";autor_ano;resultado\nvalor extra;"Silva (2020)";"Melhora observada"\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.achados, 1, '1 achado');
+  assert.deepEqual(estado.resumo.colunasNaoUsadas, ['Coluna, com, varias, virgulas'], 'coluna entre aspas lida inteira');
+});
+
+test('cabeçalho tolera maiúsculas, acentos e espaços; colunas desconhecidas são listadas como não usadas', () => {
+  const texto = [
+    '\uFEFF  Coluna Desconhecida ;  ID  Estudo ; AUTOR _ ANO ; PaÍs ; População ; Intervenção ; Direção ; Resultado ; Medida  Efeito ; Observações ; Anotações Extras ',
+    'ignorar 1;E1;Silva (2020);Brasil;Adultos;SMS;A Favor;Queda de 4 mmHg;-4 mmHg;Nota A;extra 1'
+  ].join('\n');
+
+  const estado = importar(texto);
+  assert.equal(estado.resumo.colunasReconhecidas, 9, '9 colunas conhecidas reconhecidas');
+  assert.deepEqual(
+    estado.resumo.colunasNaoUsadas,
+    ['Coluna Desconhecida', 'Anotações Extras'],
+    'colunas desconhecidas listadas na ordem sem BOM nem espaços sobrando'
+  );
+  assert.equal(estado.achados[0].idEstudo, 'E1');
+  assert.equal(estado.achados[0].autorAno, 'Silva (2020)');
+  assert.equal(estado.achados[0].medida, '-4 mmHg');
+  assert.equal(estado.achados[0].observacoes, 'Nota A');
+  assert.equal(estado.estudos[0].contexto.pais, 'Brasil');
+  assert.equal(estado.estudos[0].contexto.populacao, 'Adultos');
+  assert.equal(estado.estudos[0].contexto.intervencao, 'SMS');
+});
+
+test('multilinha entre aspas e aspas duplas escapadas preservam o número de registro da planilha', () => {
+  const texto = [
+    'id_estudo;autor_ano;resultado;trecho_fonte;tema',
+    'E1;"Silva (2020)";"Linha 1 do resultado\nLinha 2 com ""aspas"" internas\nLinha 3";"Trecho\nem duas linhas";Tema A',
+    'E2;"Souza (2021)";"Segundo registro normal";"Trecho simples";Tema B'
+  ].join('\n');
+
+  const estado = importar(texto);
+  assert.equal(estado.resumo.achados, 2, '2 achados');
+  assert.equal(estado.achados[0].linha, 2, 'primeiro registro é linha 2');
+  assert.equal(estado.achados[0].resultado, 'Linha 1 do resultado\nLinha 2 com "aspas" internas\nLinha 3');
+  assert.equal(estado.achados[0].trecho, 'Trecho\nem duas linhas');
+  assert.equal(estado.achados[1].linha, 3, 'registro após multilinha mantém linha 3 (não 6)');
+});
+
+test('linhas totalmente vazias são contadas no resumo e nos avisos, e linhas sem autor_ano/resultado são avisadas', () => {
+  const texto = [
+    'autor_ano;resultado;tema',
+    ';;;',
+    ';Resultado sem autor;Tema 1',
+    '   ;   ;   ',
+    'Silva (2020);;Tema 1',
+    ';;Tema sem autor nem resultado',
+    'Souza (2021);Resultado válido;Tema 1'
+  ].join('\n');
+
+  const estado = importar(texto);
+  const r = estado.resumo;
+  assert.equal(r.registros, 6, '6 linhas de dados');
+  assert.equal(r.achados, 1, 'apenas a linha válida gerou achado');
+  assert.equal(r.linhasVazias, 2, '2 linhas totalmente vazias contadas');
+  assert.equal(r.linhasPerdidas, 3, '3 linhas incompletas sem autor_ano/resultado');
+
+  const msgs = r.avisos.map(a => a.mensagem).join('\n');
+  assert.match(msgs, /Linha 2 está totalmente vazia/, 'aviso aponta linha vazia 2');
+  assert.match(msgs, /Linha 4 está totalmente vazia/, 'aviso aponta linha vazia 4');
+  assert.match(msgs, /Contagem de linhas totalmente vazias: 2/, 'aviso traz a contagem total de linhas vazias');
+
+  const avisoAmbos = r.avisos.find(a => a.linha === 6);
+  assert.ok(avisoAmbos, 'aviso para linha 6 sem autor_ano nem resultado');
+  assert.equal(avisoAmbos.campo, 'autor_ano e resultado');
+});
+
+test('linha em branco no meio é contada; quebras de linha finais não criam registro fantasma', () => {
+  const texto = 'autor_ano;resultado;tema\nSilva (2020);R1;Tema\n\nSouza (2021);R2;Tema\n\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.registros, 3, '3 registros de dados: 2 com conteúdo + 1 linha em branco no meio');
+  assert.equal(estado.resumo.achados, 2, '2 achados');
+  assert.equal(estado.resumo.linhasVazias, 1, 'só a linha em branco do meio é contada; a final não vira registro');
+  assert.equal(estado.resumo.linhasPerdidas, 0, 'nenhuma linha perdida');
+});
+
+test('linha com campos vazios entre aspas conta como linha vazia, não como campo obrigatório ausente', () => {
+  const texto = 'autor_ano;resultado;tema\n"";"";""\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.registros, 1, '1 linha de dados');
+  assert.equal(estado.resumo.achados, 0, 'não gera achado');
+  assert.equal(estado.resumo.linhasVazias, 1, 'conta como linha vazia');
+  assert.equal(estado.resumo.linhasPerdidas, 0, 'não conta como linha sem campo obrigatório');
+  assert.match(estado.resumo.avisos.map(a => a.mensagem).join('\n'),
+    /Linha 2 está totalmente vazia/, 'aviso aponta a linha vazia');
+});
+
+test('aspas após espaço no início do campo são lidas como um único campo', () => {
+  const texto = 'id_estudo;autor_ano;resultado\nE1; "Silva (2020)"; "valor; com ponto e virgula"\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.achados, 1, '1 achado');
+  assert.equal(estado.achados[0].autorAno, 'Silva (2020)', 'espaço antes da aspa não entra no valor');
+  assert.equal(estado.achados[0].resultado, 'valor; com ponto e virgula',
+    'ponto e vírgula interno fica no mesmo campo');
+});
+
+test('números, medida_efeito, ic95 e valor_p são preservados exatamente sem arredondar nem converter vírgula/ponto', () => {
+  const texto = [
+    'id_estudo;autor_ano;amostra;resultado;medida_efeito;ic95;valor_p',
+    'E1;Silva (2020);1.200;"Queda de 6,40 mmHg e 0.500 kg";Diferença de médias: -4,500;-7,10 a -1,90;0,0010',
+    'E2;Souza (2021);0;"Taxa 0.000 e razão 1.234567";RR 0.550;0.38 to 0.79;<0.0001'
+  ].join('\n');
+
+  const estado = importar(texto);
+  assert.equal(estado.estudos[0].contexto.amostra, '1.200', 'ponto de milhar preservado');
+  assert.equal(estado.achados[0].resultado, 'Queda de 6,40 mmHg e 0.500 kg', 'zeros à direita e vírgula/ponto intactos');
+  assert.equal(estado.achados[0].medida, 'Diferença de médias: -4,500', 'zeros finais em medida_efeito preservados');
+  assert.equal(estado.achados[0].ic95, '-7,10 a -1,90', 'ic95 com vírgula preservado');
+  assert.equal(estado.achados[0].valorP, '0,0010', 'valor_p com zero final e vírgula preservado');
+
+  assert.equal(estado.estudos[1].contexto.amostra, '0', 'zero preservado como string');
+  assert.equal(estado.achados[1].resultado, 'Taxa 0.000 e razão 1.234567', 'casas decimais não arredondadas');
+  assert.equal(estado.achados[1].medida, 'RR 0.550', 'ponto decimal preservado');
+  assert.equal(estado.achados[1].ic95, '0.38 to 0.79', 'ic95 com ponto preservado');
+  assert.equal(estado.achados[1].valorP, '<0.0001', 'sinal < e casas decimais preservados');
+});
+
+test('segunda importação pede confirmação e só substitui quando confirmada e válida', () => {
+  const csv1 = 'autor_ano;resultado;tema\nSilva (2020);Resultado 1;Tema A\n';
+  const csv2 = 'autor_ano;resultado;tema\nSouza (2021);Resultado 2;Tema B\n';
+  const csvInvalido = 'autor_ano;tema\nSem resultado;Tema C\n';
+
+  // Primeira importação sem sessão ativa não precisa de confirmação
+  let pediuConfirmacao = false;
+  const primeira = Nucleo.substituirSessao(null, csv1, () => {
+    pediuConfirmacao = true;
+    return false;
+  });
+  assert.equal(pediuConfirmacao, false, 'primeira importação não pede confirmação');
+  assert.equal(primeira.substituida, true);
+  assert.equal(primeira.estado.achados[0].autorAno, 'Silva (2020)');
+
+  const sessaoOriginal = primeira.estado;
+
+  // Segunda importação cancelada mantém a sessão atual
+  pediuConfirmacao = false;
+  const cancelada = Nucleo.substituirSessao(sessaoOriginal, csv2, () => {
+    pediuConfirmacao = true;
+    return false;
+  });
+  assert.equal(pediuConfirmacao, true, 'segunda importação pede confirmação');
+  assert.equal(cancelada.substituida, false);
+  assert.equal(cancelada.cancelada, true);
+  assert.strictEqual(cancelada.estado, sessaoOriginal, 'sessão original preservada ao cancelar');
+
+  // Segunda importação inválida falha na validação e mantém a sessão atual
+  const invalida = Nucleo.substituirSessao(sessaoOriginal, csvInvalido, () => true);
+  assert.equal(invalida.substituida, false);
+  assert.equal(invalida.cancelada, false);
+  assert.equal(invalida.erro.tipo, 'colunas-obrigatorias');
+  assert.strictEqual(invalida.estado, sessaoOriginal, 'sessão original preservada quando novo CSV falha');
+
+  // Segunda importação válida e confirmada substitui a sessão
+  pediuConfirmacao = false;
+  const confirmada = Nucleo.substituirSessao(sessaoOriginal, csv2, () => {
+    pediuConfirmacao = true;
+    return true;
+  });
+  assert.equal(pediuConfirmacao, true, 'pediu confirmação antes de substituir');
+  assert.equal(confirmada.substituida, true);
+  assert.equal(confirmada.cancelada, false);
+  assert.equal(confirmada.erro, null);
+  assert.notStrictEqual(confirmada.estado, sessaoOriginal);
+  assert.equal(confirmada.estado.achados.length, 1);
+  assert.equal(confirmada.estado.achados[0].autorAno, 'Souza (2021)');
 });
