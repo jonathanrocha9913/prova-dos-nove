@@ -151,16 +151,18 @@
     <h2 tabindex="-1" id="tit-importar">Importar planilha</h2>
     <div class="painel">
       <p class="dica">
-        Formato desta fatia: <strong>.csv</strong> com separador <code>;</code> ou <code>,</code>, UTF-8 ou
-        Windows-1252. Colunas obrigatórias: <code>autor_ano</code> e <code>resultado</code>.
-        A leitura de <code>.xlsx</code> vem na próxima fatia.
+        Formatos aceitos: <strong>.csv</strong> (separador <code>;</code> ou <code>,</code>, UTF-8 ou
+        Windows-1252) e <strong>.xlsx</strong> (primeira aba, primeira linha como cabeçalho, usando o valor
+        calculado/exibido das fórmulas; outras abas e macros não são usadas). Colunas obrigatórias:
+        <code>autor_ano</code> e <code>resultado</code>. Arquivos antigos <code>.xls</code> não são aceitos
+        — salve como <code>.xlsx</code> ou <code>.csv</code>.
       </p>
       <div class="campo">
-        <label for="arquivo">Arquivo da planilha de extração</label>
-        <input type="file" id="arquivo" accept=".csv,text/csv">
+        <label for="arquivo">Arquivo da planilha de extração (.csv ou .xlsx)</label>
+        <input type="file" id="arquivo" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       </div>
       <p class="dica" id="dica-exemplo">
-        Para testar: use o arquivo <code>dados/estudos-ficticios.csv</code> deste repositório.
+        Para testar: use o arquivo <code>dados/estudos-ficticios.csv</code> deste repositório (ou a mesma planilha salva em <code>.xlsx</code>).
       </p>
       <div id="resultado-import" aria-live="polite"></div>
     </div>
@@ -210,6 +212,7 @@ var Nucleo = (function () {
     'ic95', 'valor_p', 'trecho_fonte', 'localizacao_fonte', 'observacoes'];
   var COLUNAS_OBRIGATORIAS = ['autor_ano', 'resultado'];
   var DIRECOES_VALIDAS = ['a favor', 'contra', 'neutro', 'nao se aplica'];
+  var LIMITE_ENTRADA_XLSX = 64 * 1024 * 1024;
 
   function semAcento(texto) {
     return String(texto == null ? '' : texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -219,6 +222,43 @@ var Nucleo = (function () {
   }
   function normalizarTexto(texto) {
     return semAcento(texto).trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function paraUint8Array(entrada) {
+    if (entrada instanceof Uint8Array) { return entrada; }
+    if (entrada instanceof ArrayBuffer) { return new Uint8Array(entrada); }
+    if (ArrayBuffer.isView(entrada)) {
+      return new Uint8Array(entrada.buffer, entrada.byteOffset, entrada.byteLength);
+    }
+    return null;
+  }
+
+  function ehAssinaturaOle2(bytes) {
+    return bytes && bytes.length >= 8 &&
+      bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0 &&
+      bytes[4] === 0xA1 && bytes[5] === 0xB1 && bytes[6] === 0x1A && bytes[7] === 0xE1;
+  }
+
+  function ehAssinaturaZip(bytes) {
+    return bytes && bytes.length >= 4 &&
+      bytes[0] === 0x50 && bytes[1] === 0x4B &&
+      ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06));
+  }
+
+  function erroXls(mensagem) {
+    return {
+      tipo: 'formato-xls',
+      mensagem: mensagem ||
+        'O formato antigo .xls não é aceito. Abra a planilha no Excel ou LibreOffice, salve como .xlsx ou .csv e tente importar novamente.'
+    };
+  }
+
+  function erroXlsx(mensagem) {
+    return {
+      tipo: 'xlsx-invalido',
+      mensagem: mensagem ||
+        'Não consegui ler este arquivo .xlsx. Confira se a planilha não está corrompida nem protegida por senha, ou salve novamente como .xlsx ou .csv.'
+    };
   }
 
   // Lê bytes do arquivo: UTF-8 (com ou sem BOM); se não for UTF-8 válido, Windows-1252.
@@ -293,22 +333,865 @@ var Nucleo = (function () {
     return { separador: sep, cabecalho: registros.length ? registros[0].campos : [], linhas: registros.slice(1) };
   }
 
-  function importarCsv(texto) {
-    if (typeof texto !== 'string') {
-      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio ou não contém texto.' };
+  // --- Biblioteca embutida de leitura offline de .xlsx (ZIP + DEFLATE + XML + OOXML) ---
+
+  var LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+    35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  var LENGTH_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+    257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  var DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  var CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+  function construirHuffman(comprimentos, inicio, qtd) {
+    var contagens = new Uint16Array(16);
+    var i;
+    for (i = 0; i < qtd; i++) {
+      var len = comprimentos[inicio + i];
+      if (len > 15) { throw erroXlsx('Arquivo .xlsx corrompido (tabela de compressão inválida).'); }
+      contagens[len] += 1;
     }
-    texto = texto.replace(/^\uFEFF/, '');
-    if (texto.trim() === '') {
-      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio ou não contém texto.' };
+    var restante = 1;
+    for (i = 1; i <= 15; i++) {
+      restante <<= 1;
+      restante -= contagens[i];
+      if (restante < 0) { throw erroXlsx('Arquivo .xlsx corrompido (código de compressão inválido).'); }
     }
-    var csv = analisarCsv(texto);
-    if (csv.cabecalho.length === 0) {
+    var deslocamentos = new Uint16Array(16);
+    for (i = 1; i < 15; i++) {
+      deslocamentos[i + 1] = deslocamentos[i] + contagens[i];
+    }
+    var simbolos = new Uint16Array(qtd);
+    for (i = 0; i < qtd; i++) {
+      var c = comprimentos[inicio + i];
+      if (c !== 0) {
+        simbolos[deslocamentos[c]++] = i;
+      }
+    }
+    return { contagens: contagens, simbolos: simbolos };
+  }
+
+  var HUFF_LIT_FIXO = (function () {
+    var lens = new Uint8Array(288);
+    var i;
+    for (i = 0; i <= 143; i++) { lens[i] = 8; }
+    for (i = 144; i <= 255; i++) { lens[i] = 9; }
+    for (i = 256; i <= 279; i++) { lens[i] = 7; }
+    for (i = 280; i <= 287; i++) { lens[i] = 8; }
+    return construirHuffman(lens, 0, 288);
+  })();
+
+  var HUFF_DIST_FIXO = (function () {
+    var lens = new Uint8Array(32);
+    for (var i = 0; i < 32; i++) { lens[i] = 5; }
+    return construirHuffman(lens, 0, 32);
+  })();
+
+  // Descompressor RFC 1951 (raw DEFLATE) puro em JavaScript, síncrono e sem dependências.
+  function inflateRaw(entrada, tamanhoEsperado) {
+    var pos = 0;
+    var bitBuf = 0;
+    var bitCnt = 0;
+    var cap = tamanhoEsperado > 0 && tamanhoEsperado <= LIMITE_ENTRADA_XLSX ? tamanhoEsperado : 4096;
+    var saida = new Uint8Array(cap);
+    var outPos = 0;
+
+    function garantirEspaco(extra) {
+      var necessario = outPos + extra;
+      if (necessario > LIMITE_ENTRADA_XLSX) {
+        throw erroXlsx('O arquivo .xlsx é grande demais para leitura segura no navegador.');
+      }
+      if (necessario <= saida.length) { return; }
+      var novaCap = saida.length;
+      while (novaCap < necessario) { novaCap = Math.min(novaCap * 2, LIMITE_ENTRADA_XLSX); }
+      var novo = new Uint8Array(novaCap);
+      novo.set(saida.subarray(0, outPos));
+      saida = novo;
+    }
+
+    function lerBits(n) {
+      if (n === 0) { return 0; }
+      while (bitCnt < n) {
+        if (pos >= entrada.length) {
+          throw erroXlsx('Arquivo .xlsx incompleto ou corrompido ao descompactar.');
+        }
+        bitBuf |= entrada[pos++] << bitCnt;
+        bitCnt += 8;
+      }
+      var valor = bitBuf & ((1 << n) - 1);
+      bitBuf >>>= n;
+      bitCnt -= n;
+      return valor;
+    }
+
+    function alinharByte() {
+      while (bitCnt >= 8) { pos -= 1; bitCnt -= 8; }
+      bitBuf = 0;
+      bitCnt = 0;
+    }
+
+    function decodificarSimbolo(arvore) {
+      var codigo = 0;
+      var primeiro = 0;
+      var indice = 0;
+      for (var len = 1; len <= 15; len++) {
+        codigo |= lerBits(1);
+        var count = arvore.contagens[len];
+        if (codigo - count < primeiro) {
+          return arvore.simbolos[indice + (codigo - primeiro)];
+        }
+        indice += count;
+        primeiro += count;
+        primeiro <<= 1;
+        codigo <<= 1;
+      }
+      throw erroXlsx('Arquivo .xlsx corrompido (símbolo de compressão inválido).');
+    }
+
+    var ultimoBloco = 0;
+    while (!ultimoBloco) {
+      ultimoBloco = lerBits(1);
+      var tipo = lerBits(2);
+      if (tipo === 0) {
+        alinharByte();
+        if (pos + 4 > entrada.length) { throw erroXlsx('Arquivo .xlsx corrompido (bloco truncado).'); }
+        var lenBloco = entrada[pos] | (entrada[pos + 1] << 8);
+        var nlenBloco = entrada[pos + 2] | (entrada[pos + 3] << 8);
+        pos += 4;
+        if (((lenBloco ^ 0xFFFF) & 0xFFFF) !== nlenBloco || pos + lenBloco > entrada.length) {
+          throw erroXlsx('Arquivo .xlsx corrompido (tamanho de bloco inválido).');
+        }
+        garantirEspaco(lenBloco);
+        saida.set(entrada.subarray(pos, pos + lenBloco), outPos);
+        pos += lenBloco;
+        outPos += lenBloco;
+      } else if (tipo === 1 || tipo === 2) {
+        var arvoreLit = HUFF_LIT_FIXO;
+        var arvoreDist = HUFF_DIST_FIXO;
+        if (tipo === 2) {
+          var hlit = lerBits(5) + 257;
+          var hdist = lerBits(5) + 1;
+          var hclen = lerBits(4) + 4;
+          if (hlit > 286 || hdist > 30) {
+            throw erroXlsx('Arquivo .xlsx corrompido (cabeçalho de compressão inválido).');
+          }
+          var clLens = new Uint8Array(19);
+          for (var cIdx = 0; cIdx < hclen; cIdx++) {
+            clLens[CL_ORDER[cIdx]] = lerBits(3);
+          }
+          var arvoreCl = construirHuffman(clLens, 0, 19);
+          var todosLens = new Uint8Array(hlit + hdist);
+          var total = hlit + hdist;
+          var k = 0;
+          while (k < total) {
+            var s = decodificarSimbolo(arvoreCl);
+            if (s < 16) {
+              todosLens[k++] = s;
+            } else {
+              var rep = 0;
+              var val = 0;
+              if (s === 16) {
+                if (k === 0) { throw erroXlsx('Arquivo .xlsx corrompido (repetição inválida).'); }
+                val = todosLens[k - 1];
+                rep = 3 + lerBits(2);
+              } else if (s === 17) {
+                rep = 3 + lerBits(3);
+              } else {
+                rep = 11 + lerBits(7);
+              }
+              if (k + rep > total) { throw erroXlsx('Arquivo .xlsx corrompido (estouro de comprimentos).'); }
+              while (rep-- > 0) { todosLens[k++] = val; }
+            }
+          }
+          if (todosLens[256] === 0) {
+            throw erroXlsx('Arquivo .xlsx corrompido (bloco sem marcador de fim).');
+          }
+          arvoreLit = construirHuffman(todosLens, 0, hlit);
+          arvoreDist = construirHuffman(todosLens, hlit, hdist);
+        }
+        while (true) {
+          var sym = decodificarSimbolo(arvoreLit);
+          if (sym < 256) {
+            garantirEspaco(1);
+            saida[outPos++] = sym;
+          } else if (sym === 256) {
+            break;
+          } else {
+            var lenIdx = sym - 257;
+            if (lenIdx >= LENGTH_BASE.length) {
+              throw erroXlsx('Arquivo .xlsx corrompido (comprimento inválido).');
+            }
+            var comp = LENGTH_BASE[lenIdx] + lerBits(LENGTH_EXTRA[lenIdx]);
+            var distSym = decodificarSimbolo(arvoreDist);
+            if (distSym >= DIST_BASE.length) {
+              throw erroXlsx('Arquivo .xlsx corrompido (distância inválida).');
+            }
+            var dist = DIST_BASE[distSym] + lerBits(DIST_EXTRA[distSym]);
+            if (dist > outPos) {
+              throw erroXlsx('Arquivo .xlsx corrompido (referência fora do buffer).');
+            }
+            garantirEspaco(comp);
+            for (var m = 0; m < comp; m++) {
+              saida[outPos] = saida[outPos - dist];
+              outPos += 1;
+            }
+          }
+        }
+      } else {
+        throw erroXlsx('Arquivo .xlsx corrompido (tipo de bloco inválido).');
+      }
+    }
+    return saida.subarray(0, outPos);
+  }
+
+  function u16(bytes, off) { return bytes[off] | (bytes[off + 1] << 8); }
+  function u32(bytes, off) {
+    return (bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24)) >>> 0;
+  }
+
+  function normalizarCaminhoZip(caminho) {
+    return String(caminho || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  }
+
+  function resolverCaminhoZip(diretorioBase, alvo) {
+    var limpo = String(alvo || '').replace(/\\/g, '/');
+    var combinado = limpo.charAt(0) === '/' ? limpo.slice(1) : (diretorioBase ? diretorioBase + '/' + limpo : limpo);
+    var partes = combinado.split('/');
+    var pilha = [];
+    for (var i = 0; i < partes.length; i++) {
+      var p = partes[i];
+      if (p === '' || p === '.') { continue; }
+      if (p === '..') { if (pilha.length > 0) { pilha.pop(); } }
+      else { pilha.push(p); }
+    }
+    return pilha.join('/');
+  }
+
+  // Leitor ZIP via Central Directory: funciona com STORE (0), DEFLATE (8) e Data Descriptors.
+  function abrirZip(bytes) {
+    if (!bytes || bytes.length < 22) {
+      throw erroXlsx('O arquivo não tem a estrutura de uma planilha .xlsx válida.');
+    }
+    var eocd = -1;
+    var minPos = Math.max(0, bytes.length - 65557);
+    for (var p = bytes.length - 22; p >= minPos; p--) {
+      if (u32(bytes, p) === 0x06054b50) {
+        var commentLen = u16(bytes, p + 20);
+        if (p + 22 + commentLen === bytes.length) { eocd = p; break; }
+      }
+    }
+    if (eocd === -1) {
+      throw erroXlsx('O arquivo não tem a estrutura de uma planilha .xlsx válida.');
+    }
+    var cdQtd = u16(bytes, eocd + 10);
+    var cdTam = u32(bytes, eocd + 12);
+    var cdOff = u32(bytes, eocd + 16);
+    if (cdOff + cdTam > bytes.length) {
+      throw erroXlsx('Arquivo .xlsx incompleto ou corrompido.');
+    }
+
+    var entradas = {};
+    var entradasLower = {};
+    var decNome = new TextDecoder('utf-8');
+    var cursor = cdOff;
+    for (var i = 0; i < cdQtd && cursor + 46 <= cdOff + cdTam; i++) {
+      if (u32(bytes, cursor) !== 0x02014b50) {
+        throw erroXlsx('Arquivo .xlsx corrompido (índice interno inválido).');
+      }
+      var metodo = u16(bytes, cursor + 10);
+      var tamComp = u32(bytes, cursor + 20);
+      var tamOrig = u32(bytes, cursor + 24);
+      var tamNome = u16(bytes, cursor + 28);
+      var tamExtra = u16(bytes, cursor + 30);
+      var tamCom = u16(bytes, cursor + 32);
+      var offLocal = u32(bytes, cursor + 42);
+      var nome = normalizarCaminhoZip(decNome.decode(bytes.subarray(cursor + 46, cursor + 46 + tamNome)));
+      var info = { nome: nome, metodo: metodo, tamComp: tamComp, tamOrig: tamOrig, offLocal: offLocal };
+      entradas[nome] = info;
+      entradasLower[nome.toLowerCase()] = info;
+      cursor += 46 + tamNome + tamExtra + tamCom;
+    }
+
+    function buscarInfo(caminho) {
+      var norm = normalizarCaminhoZip(caminho);
+      return entradas[norm] || entradasLower[norm.toLowerCase()] || null;
+    }
+
+    function lerBytes(caminho) {
+      var info = buscarInfo(caminho);
+      if (!info) { return null; }
+      if (info.offLocal + 30 > bytes.length || u32(bytes, info.offLocal) !== 0x04034b50) {
+        throw erroXlsx('Arquivo .xlsx corrompido (cabeçalho interno inválido).');
+      }
+      var localNome = u16(bytes, info.offLocal + 26);
+      var localExtra = u16(bytes, info.offLocal + 28);
+      var inicioDados = info.offLocal + 30 + localNome + localExtra;
+      if (inicioDados + info.tamComp > bytes.length) {
+        throw erroXlsx('Arquivo .xlsx incompleto ou corrompido.');
+      }
+      var comprimido = bytes.subarray(inicioDados, inicioDados + info.tamComp);
+      if (info.metodo === 0) {
+        if (comprimido.length > LIMITE_ENTRADA_XLSX) {
+          throw erroXlsx('O arquivo .xlsx é grande demais para leitura segura no navegador.');
+        }
+        return comprimido;
+      }
+      if (info.metodo === 8) {
+        return inflateRaw(comprimido, info.tamOrig);
+      }
+      throw erroXlsx('Arquivo .xlsx usa um método de compressão não suportado.');
+    }
+
+    function lerTexto(caminho) {
+      var dados = lerBytes(caminho);
+      if (!dados) { return null; }
+      return new TextDecoder('utf-8').decode(dados).replace(/^\uFEFF/, '');
+    }
+
+    return { lerTexto: lerTexto };
+  }
+
+  function decodificarEntidadesXml(texto) {
+    if (texto.indexOf('&') === -1) { return texto; }
+    return texto.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, function (m, ent) {
+      if (ent === 'amp') { return '&'; }
+      if (ent === 'lt') { return '<'; }
+      if (ent === 'gt') { return '>'; }
+      if (ent === 'quot') { return '"'; }
+      if (ent === 'apos') { return "'"; }
+      var codigo = ent.charAt(1) === 'x' || ent.charAt(1) === 'X'
+        ? parseInt(ent.slice(2), 16)
+        : parseInt(ent.slice(1), 10);
+      if (!isFinite(codigo) || codigo < 0 || codigo > 0x10FFFF) { return m; }
+      return String.fromCodePoint(codigo);
+    });
+  }
+
+  function normalizarQuebrasXml(texto) {
+    return texto.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  }
+
+  function normalizarEscapesExcel(texto) {
+    return texto.replace(/_x000D_\n/g, '\n').replace(/_x000D_/g, '\n')
+      .replace(/_x000A_/g, '\n').replace(/_x0009_/g, '\t');
+  }
+
+  function nomeLocalXml(nome) {
+    var idx = nome.indexOf(':');
+    return idx === -1 ? nome : nome.slice(idx + 1);
+  }
+
+  // Parser XML leve, sem DOMParser (funciona no navegador e em Node.js) e sem expandir DOCTYPE/entidades externas.
+  function analisarXml(xml) {
+    var raiz = { nome: '#raiz', attrs: {}, filhos: [], texto: '' };
+    var pilha = [raiz];
+    var i = 0;
+    var n = xml.length;
+
+    while (i < n) {
+      var prox = xml.indexOf('<', i);
+      if (prox === -1) {
+        if (i < n) {
+          pilha[pilha.length - 1].filhos.push({
+            tipo: 'texto',
+            valor: decodificarEntidadesXml(normalizarQuebrasXml(xml.slice(i)))
+          });
+        }
+        break;
+      }
+      if (prox > i) {
+        pilha[pilha.length - 1].filhos.push({
+          tipo: 'texto',
+          valor: decodificarEntidadesXml(normalizarQuebrasXml(xml.slice(i, prox)))
+        });
+      }
+      if (xml.slice(prox, prox + 4) === '<!--') {
+        var fimCom = xml.indexOf('-->', prox + 4);
+        i = fimCom === -1 ? n : fimCom + 3;
+        continue;
+      }
+      if (xml.slice(prox, prox + 9) === '<![CDATA[') {
+        var fimCdata = xml.indexOf(']]>', prox + 9);
+        var valCdata = fimCdata === -1 ? xml.slice(prox + 9) : xml.slice(prox + 9, fimCdata);
+        pilha[pilha.length - 1].filhos.push({ tipo: 'texto', valor: normalizarQuebrasXml(valCdata) });
+        i = fimCdata === -1 ? n : fimCdata + 3;
+        continue;
+      }
+      if (xml.charAt(prox + 1) === '?' || xml.charAt(prox + 1) === '!') {
+        var fimDecl = xml.indexOf('>', prox + 2);
+        i = fimDecl === -1 ? n : fimDecl + 1;
+        continue;
+      }
+
+      // Acha o '>' de fechamento da tag respeitando aspas dos atributos.
+      var j = prox + 1;
+      var aspa = '';
+      while (j < n) {
+        var ch = xml.charAt(j);
+        if (aspa) {
+          if (ch === aspa) { aspa = ''; }
+        } else if (ch === '"' || ch === "'") {
+          aspa = ch;
+        } else if (ch === '>') {
+          break;
+        }
+        j += 1;
+      }
+      if (j >= n) { break; }
+
+      var miolo = xml.slice(prox + 1, j);
+      i = j + 1;
+
+      if (miolo.charAt(0) === '/') {
+        var nomeFecha = nomeLocalXml(miolo.slice(1).trim());
+        if (pilha.length > 1 && pilha[pilha.length - 1].nome === nomeFecha) {
+          pilha.pop();
+        } else {
+          for (var p = pilha.length - 1; p >= 1; p--) {
+            if (pilha[p].nome === nomeFecha) { pilha.length = p; break; }
+          }
+        }
+        continue;
+      }
+
+      var autoFecha = miolo.charAt(miolo.length - 1) === '/';
+      if (autoFecha) { miolo = miolo.slice(0, -1); }
+      miolo = miolo.trim();
+      var esp = miolo.search(/[\s]/);
+      var nomeTag = nomeLocalXml(esp === -1 ? miolo : miolo.slice(0, esp));
+      var attrs = {};
+      if (esp !== -1) {
+        var resto = miolo.slice(esp + 1);
+        var regAttr = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+        var m;
+        while ((m = regAttr.exec(resto)) !== null) {
+          var chaveAttr = nomeLocalXml(m[1]);
+          var valAttr = decodificarEntidadesXml(normalizarQuebrasXml(m[2] !== undefined ? m[2] : m[3]));
+          attrs[chaveAttr] = valAttr;
+        }
+      }
+      var no = { tipo: 'elem', nome: nomeTag, attrs: attrs, filhos: [] };
+      pilha[pilha.length - 1].filhos.push(no);
+      if (!autoFecha) { pilha.push(no); }
+    }
+    return raiz;
+  }
+
+  function filhosElem(no, nome) {
+    var res = [];
+    for (var i = 0; i < no.filhos.length; i++) {
+      var f = no.filhos[i];
+      if (f.tipo === 'elem' && (!nome || f.nome === nome)) { res.push(f); }
+    }
+    return res;
+  }
+
+  function primeiroFilho(no, nome) {
+    for (var i = 0; i < no.filhos.length; i++) {
+      var f = no.filhos[i];
+      if (f.tipo === 'elem' && f.nome === nome) { return f; }
+    }
+    return null;
+  }
+
+  function textoDireto(no) {
+    var out = '';
+    for (var i = 0; i < no.filhos.length; i++) {
+      if (no.filhos[i].tipo === 'texto') { out += no.filhos[i].valor; }
+    }
+    return out;
+  }
+
+  // Extrai texto de <si> ou <is>: concatena <t> diretos e <r><t>, ignorando <rPh> (fonética).
+  function extrairTextoRico(no) {
+    var out = '';
+    for (var i = 0; i < no.filhos.length; i++) {
+      var f = no.filhos[i];
+      if (f.tipo !== 'elem') { continue; }
+      if (f.nome === 't') {
+        out += textoDireto(f);
+      } else if (f.nome === 'r') {
+        var t = primeiroFilho(f, 't');
+        if (t) { out += textoDireto(t); }
+      }
+    }
+    return normalizarEscapesExcel(out);
+  }
+
+  function referenciaParaColuna(ref) {
+    var col = 0;
+    for (var i = 0; i < ref.length; i++) {
+      var code = ref.charCodeAt(i);
+      if (code >= 65 && code <= 90) { col = col * 26 + (code - 64); }
+      else if (code >= 97 && code <= 122) { col = col * 26 + (code - 96); }
+      else { break; }
+    }
+    return col > 0 ? col - 1 : -1;
+  }
+
+  var FORMATOS_PADRAO_XLSX = {
+    0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00',
+    9: '0%', 10: '0.00%', 11: '0.00E+00',
+    14: 'dd/mm/yyyy', 15: 'dd/mm/yyyy', 16: 'dd/mm', 17: 'mm/yyyy',
+    18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'hh:mm', 21: 'hh:mm:ss', 22: 'dd/mm/yyyy hh:mm',
+    37: '#,##0;(#,##0)', 38: '#,##0;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)',
+    45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss.0', 49: '@'
+  };
+
+  function lerEstilosXlsx(xmlEstilos) {
+    var mapaFmts = {};
+    var k;
+    for (k in FORMATOS_PADRAO_XLSX) {
+      if (Object.prototype.hasOwnProperty.call(FORMATOS_PADRAO_XLSX, k)) {
+        mapaFmts[k] = FORMATOS_PADRAO_XLSX[k];
+      }
+    }
+    var estilos = [];
+    if (!xmlEstilos) { return estilos; }
+    var doc = analisarXml(xmlEstilos);
+    var styleSheet = primeiroFilho(doc, 'styleSheet');
+    if (!styleSheet) { return estilos; }
+
+    var numFmts = primeiroFilho(styleSheet, 'numFmts');
+    if (numFmts) {
+      filhosElem(numFmts, 'numFmt').forEach(function (nf) {
+        if (nf.attrs.numFmtId != null && nf.attrs.formatCode != null) {
+          mapaFmts[String(nf.attrs.numFmtId)] = nf.attrs.formatCode;
+        }
+      });
+    }
+    var cellXfs = primeiroFilho(styleSheet, 'cellXfs');
+    if (cellXfs) {
+      filhosElem(cellXfs, 'xf').forEach(function (xf) {
+        var id = xf.attrs.numFmtId != null ? String(xf.attrs.numFmtId) : '0';
+        estilos.push({
+          numFmtId: parseInt(id, 10) || 0,
+          codigo: mapaFmts[id] || 'General'
+        });
+      });
+    }
+    return estilos;
+  }
+
+  function limparRuidoFloat(bruto) {
+    var s = String(bruto).trim();
+    if (s === '') { return ''; }
+    var n = Number(s);
+    if (!isFinite(n)) { return s; }
+    if (n === 0) { return '0'; }
+    // Só limpa ruído de ponto flutuante IEEE-754 (ex.: 0.30000000000000004 -> 0.3).
+    if (s.replace(/[-+.eE]/g, '').length >= 15) {
+      var limpo = String(Number(n.toPrecision(15)));
+      if (limpo.length < s.length) { return limpo; }
+    }
+    return s;
+  }
+
+  function doisDigitos(n) { return n < 10 ? '0' + n : String(n); }
+
+  function formatarDataExcel(serial, formato, usar1904) {
+    var dias = usar1904 ? serial : (serial >= 60 ? serial - 1 : serial);
+    var baseMs = usar1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31);
+    var dt = new Date(Math.round(baseMs + dias * 86400000));
+    var ano = dt.getUTCFullYear();
+    var mes = dt.getUTCMonth() + 1;
+    var dia = dt.getUTCDate();
+    var hora = dt.getUTCHours();
+    var min = dt.getUTCMinutes();
+    var seg = dt.getUTCSeconds();
+
+    var limpo = formato.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').toLowerCase();
+    var temData = /[dy]/.test(limpo);
+    var temHora = /[hs]/.test(limpo);
+    var parteData = limpo.indexOf('yyyy-mm-dd') !== -1
+      ? ano + '-' + doisDigitos(mes) + '-' + doisDigitos(dia)
+      : doisDigitos(dia) + '/' + doisDigitos(mes) + '/' + ano;
+    var parteHora = doisDigitos(hora) + ':' + doisDigitos(min) + (limpo.indexOf('s') !== -1 ? ':' + doisDigitos(seg) : '');
+    if (temData && temHora) { return parteData + ' ' + parteHora; }
+    if (temHora) { return parteHora; }
+    return parteData;
+  }
+
+  function formatarNumeroXlsx(bruto, estilo, usar1904) {
+    var s = String(bruto == null ? '' : bruto).trim();
+    if (s === '') { return ''; }
+    var n = Number(s);
+    if (!isFinite(n)) { return s; }
+    if (!estilo || !estilo.codigo || estilo.codigo.toLowerCase() === 'general' || estilo.codigo === '@') {
+      return limparRuidoFloat(s);
+    }
+
+    var secoes = estilo.codigo.split(';');
+    var secao = secoes[0];
+    if (n < 0 && secoes[1]) { secao = secoes[1]; }
+    else if (n === 0 && secoes[2]) { secao = secoes[2]; }
+
+    // Remove blocos de cor/locale [Red], [$-416] e texto literal "..." para detectar o tipo de formato.
+    var semMeta = secao.replace(/"[^"]*"/g, '').replace(/\\./g, '').replace(/\[[^\]]*\]/g, '').trim();
+    var ehIdData = (estilo.numFmtId >= 14 && estilo.numFmtId <= 22) ||
+      (estilo.numFmtId >= 45 && estilo.numFmtId <= 47);
+    var ehCodigoData = !/[#0?]/.test(semMeta) && /[ymdhs]/i.test(semMeta);
+    if (ehIdData || ehCodigoData) {
+      return formatarDataExcel(n, secao, usar1904);
+    }
+
+    if (semMeta.indexOf('%') !== -1) {
+      var perc = n * 100;
+      var mDecP = semMeta.match(/\.([0#]+)/);
+      var decP = mDecP ? mDecP[1].length : 0;
+      var percFmt = mDecP ? perc.toFixed(decP) : limparRuidoFloat(String(Math.round(perc * 1e10) / 1e10));
+      if (mDecP && mDecP[1].indexOf('#') !== -1) {
+        percFmt = percFmt.replace(/0+$/, '').replace(/\.$/, '');
+      }
+      return percFmt + '%';
+    }
+
+    if (/e[+-]/i.test(semMeta)) {
+      return limparRuidoFloat(s);
+    }
+
+    var mDec = semMeta.match(/\.([0#]+)/);
+    if (mDec) {
+      var fixos = (mDec[1].match(/0/g) || []).length;
+      var maxDec = mDec[1].length;
+      var arred = (n === 0 ? 0 : n).toFixed(maxDec);
+      if (fixos < maxDec) {
+        var partes = arred.split('.');
+        var frac = partes[1];
+        while (frac.length > fixos && frac.charAt(frac.length - 1) === '0') {
+          frac = frac.slice(0, -1);
+        }
+        arred = frac.length > 0 ? partes[0] + '.' + frac : partes[0];
+      }
+      return arred;
+    }
+
+    if (/^[#0,]+$/.test(semMeta)) {
+      return String(Math.round(n === 0 ? 0 : n));
+    }
+
+    return limparRuidoFloat(s);
+  }
+
+  function lerPlanilhaXlsx(bytes) {
+    var zip = abrirZip(bytes);
+
+    // 1. Localiza o workbook (padrão: xl/workbook.xml, ou apontado por _rels/.rels).
+    var caminhoWorkbook = 'xl/workbook.xml';
+    var relsRaizXml = zip.lerTexto('_rels/.rels');
+    if (relsRaizXml) {
+      var relsRaizDoc = analisarXml(relsRaizXml);
+      var relsRaiz = primeiroFilho(relsRaizDoc, 'Relationships');
+      if (relsRaiz) {
+        filhosElem(relsRaiz, 'Relationship').forEach(function (rel) {
+          var tipo = String(rel.attrs.Type || '');
+          if (tipo.indexOf('officeDocument') !== -1 && rel.attrs.Target) {
+            caminhoWorkbook = resolverCaminhoZip('', rel.attrs.Target);
+          }
+        });
+      }
+    }
+
+    var wbXml = zip.lerTexto(caminhoWorkbook);
+    if (!wbXml) {
+      throw erroXlsx('O arquivo não contém uma pasta de trabalho Excel válida.');
+    }
+    var wbDoc = analisarXml(wbXml);
+    var wbElem = primeiroFilho(wbDoc, 'workbook');
+    if (!wbElem) {
+      throw erroXlsx('O arquivo não contém uma pasta de trabalho Excel válida.');
+    }
+
+    var usar1904 = false;
+    var wbPr = primeiroFilho(wbElem, 'workbookPr');
+    if (wbPr && (wbPr.attrs.date1904 === '1' || wbPr.attrs.date1904 === 'true')) {
+      usar1904 = true;
+    }
+
+    var dirWb = caminhoWorkbook.indexOf('/') !== -1
+      ? caminhoWorkbook.slice(0, caminhoWorkbook.lastIndexOf('/'))
+      : '';
+    var nomeWb = caminhoWorkbook.indexOf('/') !== -1
+      ? caminhoWorkbook.slice(caminhoWorkbook.lastIndexOf('/') + 1)
+      : caminhoWorkbook;
+    var caminhoWbRels = (dirWb ? dirWb + '/' : '') + '_rels/' + nomeWb + '.rels';
+    var mapaRels = {};
+    var wbRelsXml = zip.lerTexto(caminhoWbRels);
+    if (wbRelsXml) {
+      var wbRelsDoc = analisarXml(wbRelsXml);
+      var wbRels = primeiroFilho(wbRelsDoc, 'Relationships');
+      if (wbRels) {
+        filhosElem(wbRels, 'Relationship').forEach(function (rel) {
+          if (rel.attrs.Id && rel.attrs.Target) {
+            mapaRels[rel.attrs.Id] = {
+              alvo: resolverCaminhoZip(dirWb, rel.attrs.Target),
+              tipo: String(rel.attrs.Type || '')
+            };
+          }
+        });
+      }
+    }
+
+    // 2. Seleciona somente a primeira aba de dados (outras abas e macros são ignoradas).
+    var sheetsElem = primeiroFilho(wbElem, 'sheets');
+    var listaSheets = sheetsElem ? filhosElem(sheetsElem, 'sheet') : [];
+    if (listaSheets.length === 0) {
+      throw erroXlsx('A planilha .xlsx não tem nenhuma aba.');
+    }
+
+    var caminhoPrimeiraAba = null;
+    for (var sIdx = 0; sIdx < listaSheets.length; sIdx++) {
+      var rId = listaSheets[sIdx].attrs.id;
+      var relInfo = rId ? mapaRels[rId] : null;
+      if (relInfo) {
+        // Ignora macrosheets/chartsheets/dialogsheets; pega a primeira aba de planilha.
+        if (/(macrosheet|chartsheet|dialogsheet)/i.test(relInfo.tipo)) { continue; }
+        caminhoPrimeiraAba = relInfo.alvo;
+        break;
+      }
+    }
+    if (!caminhoPrimeiraAba) {
+      caminhoPrimeiraAba = (dirWb ? dirWb + '/' : '') + 'worksheets/sheet1.xml';
+    }
+
+    // 3. Carrega tabela de strings compartilhadas e estilos (opcionais).
+    var sharedStrings = [];
+    var caminhoShared = null;
+    var caminhoEstilos = null;
+    Object.keys(mapaRels).forEach(function (id) {
+      var t = mapaRels[id].tipo;
+      if (!caminhoShared && /sharedStrings$/i.test(t)) { caminhoShared = mapaRels[id].alvo; }
+      if (!caminhoEstilos && /styles$/i.test(t)) { caminhoEstilos = mapaRels[id].alvo; }
+    });
+    var sharedXml = zip.lerTexto(caminhoShared || (dirWb ? dirWb + '/' : '') + 'sharedStrings.xml');
+    if (sharedXml) {
+      var sstDoc = analisarXml(sharedXml);
+      var sst = primeiroFilho(sstDoc, 'sst');
+      if (sst) {
+        filhosElem(sst, 'si').forEach(function (si) {
+          sharedStrings.push(extrairTextoRico(si));
+        });
+      }
+    }
+    var estilos = lerEstilosXlsx(zip.lerTexto(caminhoEstilos || (dirWb ? dirWb + '/' : '') + 'styles.xml'));
+
+    // 4. Lê as linhas da primeira aba usando o valor calculado/exibido (<v> ou <is>).
+    var abaXml = zip.lerTexto(caminhoPrimeiraAba);
+    if (!abaXml) {
+      throw erroXlsx('Não encontrei a primeira aba dentro do arquivo .xlsx.');
+    }
+    var abaDoc = analisarXml(abaXml);
+    var worksheet = primeiroFilho(abaDoc, 'worksheet');
+    var sheetData = worksheet ? primeiroFilho(worksheet, 'sheetData') : null;
+    if (!sheetData) {
+      return { cabecalho: [], linhas: [] };
+    }
+
+    var linhasPorNumero = {};
+    var ultimoNumero = 0;
+    filhosElem(sheetData, 'row').forEach(function (rowEl) {
+      var num = rowEl.attrs.r ? parseInt(rowEl.attrs.r, 10) : ultimoNumero + 1;
+      if (!isFinite(num) || num < 1) { num = ultimoNumero + 1; }
+      ultimoNumero = num;
+
+      var mapaLinha = linhasPorNumero[num] || { celulas: {}, maxCol: -1 };
+      var colAtual = 0;
+      filhosElem(rowEl, 'c').forEach(function (cEl) {
+        var col = cEl.attrs.r ? referenciaParaColuna(cEl.attrs.r) : colAtual;
+        if (col < 0) { col = colAtual; }
+        colAtual = col + 1;
+
+        var tipo = cEl.attrs.t || '';
+        var valor = '';
+        if (tipo === 's') {
+          var vShared = primeiroFilho(cEl, 'v');
+          var idxShared = vShared ? parseInt(textoDireto(vShared).trim(), 10) : -1;
+          valor = idxShared >= 0 && idxShared < sharedStrings.length ? sharedStrings[idxShared] : '';
+        } else if (tipo === 'inlineStr') {
+          var isEl = primeiroFilho(cEl, 'is');
+          valor = isEl ? extrairTextoRico(isEl) : '';
+        } else if (tipo === 'str') {
+          // Fórmula com resultado texto: usa apenas o valor calculado em <v>; <f> é ignorada.
+          var vStr = primeiroFilho(cEl, 'v');
+          valor = vStr ? normalizarEscapesExcel(textoDireto(vStr)) : '';
+        } else if (tipo === 'b') {
+          var vBool = primeiroFilho(cEl, 'v');
+          var txtBool = vBool ? textoDireto(vBool).trim().toLowerCase() : '';
+          valor = txtBool === '1' || txtBool === 'true' ? 'TRUE' : (txtBool === '' ? '' : 'FALSE');
+        } else if (tipo === 'e' || tipo === 'd') {
+          var vErr = primeiroFilho(cEl, 'v');
+          valor = vErr ? textoDireto(vErr) : '';
+        } else {
+          // Número ou fórmula com resultado numérico: usa o valor calculado em <v> e seu formato.
+          var vNum = primeiroFilho(cEl, 'v');
+          if (vNum) {
+            var idxEstilo = cEl.attrs.s != null ? parseInt(cEl.attrs.s, 10) : -1;
+            var estilo = idxEstilo >= 0 && idxEstilo < estilos.length ? estilos[idxEstilo] : null;
+            valor = formatarNumeroXlsx(textoDireto(vNum), estilo, usar1904);
+          }
+        }
+
+        if (valor !== '') {
+          mapaLinha.celulas[col] = valor;
+          if (col > mapaLinha.maxCol) { mapaLinha.maxCol = col; }
+        }
+      });
+      linhasPorNumero[num] = mapaLinha;
+    });
+
+    // Linha 1 é o cabeçalho.
+    var linha1 = linhasPorNumero[1];
+    var cabecalho = [];
+    if (linha1 && linha1.maxCol >= 0) {
+      for (var hc = 0; hc <= linha1.maxCol; hc++) {
+        cabecalho.push(linha1.celulas[hc] != null ? linha1.celulas[hc] : '');
+      }
+    }
+
+    // Descobre a última linha de dados com algum conteúdo (evita linhas finais só com formatação).
+    var ultimaLinhaComDados = 1;
+    Object.keys(linhasPorNumero).forEach(function (chaveNum) {
+      var n = parseInt(chaveNum, 10);
+      if (n < 2) { return; }
+      var infoLinha = linhasPorNumero[n];
+      for (var ci = 0; ci <= infoLinha.maxCol; ci++) {
+        if (infoLinha.celulas[ci] != null && String(infoLinha.celulas[ci]).trim() !== '') {
+          if (n > ultimaLinhaComDados) { ultimaLinhaComDados = n; }
+          break;
+        }
+      }
+    });
+
+    var linhas = [];
+    for (var rn = 2; rn <= ultimaLinhaComDados; rn++) {
+      var lInfo = linhasPorNumero[rn];
+      if (!lInfo || lInfo.maxCol < 0) {
+        linhas.push({ numero: rn, campos: [] });
+        continue;
+      }
+      var maxCols = Math.max(cabecalho.length - 1, lInfo.maxCol);
+      var campos = [];
+      for (var cc = 0; cc <= maxCols; cc++) {
+        campos.push(lInfo.celulas[cc] != null ? lInfo.celulas[cc] : '');
+      }
+      linhas.push({ numero: rn, campos: campos });
+    }
+
+    return { cabecalho: cabecalho, linhas: linhas };
+  }
+
+  // --- Núcleo compartilhado de importação (CSV e XLSX produzem o mesmo estado) ---
+
+  function importarTabela(cabecalho, linhas) {
+    if (!cabecalho || cabecalho.length === 0) {
       throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo não tem cabeçalho nem linhas de dados.' };
     }
 
     var mapaColunas = {};
     var colunasNaoUsadas = [];
-    csv.cabecalho.forEach(function (nome, indice) {
+    cabecalho.forEach(function (nome, indice) {
       var chave = normalizarNomeColuna(nome);
       if (COLUNAS_CONHECIDAS.indexOf(chave) !== -1) {
         if (mapaColunas[chave] === undefined) { mapaColunas[chave] = indice; }
@@ -329,7 +1212,7 @@ var Nucleo = (function () {
       };
     }
 
-    if (csv.linhas.length === 0) {
+    if (!linhas || linhas.length === 0) {
       throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo tem cabeçalho, mas não tem linhas de dados.' };
     }
 
@@ -347,7 +1230,7 @@ var Nucleo = (function () {
       avisos.push({ linha: linha, campo: campo, mensagem: mensagem });
     }
 
-    csv.linhas.forEach(function (registro) {
+    linhas.forEach(function (registro) {
       var linha = registro.numero;
       function celula(nome) {
         var indice = mapaColunas[nome];
@@ -521,23 +1404,87 @@ var Nucleo = (function () {
       estudos: estudos,
       filtros: criarFiltros(),
       resumo: {
-        registros: csv.linhas.length,
+        registros: linhas.length,
         achados: achados.length,
         estudos: estudos.length,
         colunasReconhecidas: colunasReconhecidas,
         colunasNaoUsadas: colunasNaoUsadas,
         linhasVazias: linhasVazias,
-        linhasPerdidas: csv.linhas.length - achados.length - linhasVazias,
+        linhasPerdidas: linhas.length - achados.length - linhasVazias,
         avisos: avisos
       }
     };
   }
 
-  // Substitui a sessão somente quando o novo CSV for válido e, se já houver sessão ativa, confirmado.
-  function substituirSessao(estadoAtual, texto, confirmar) {
+  function importarCsv(texto) {
+    if (typeof texto !== 'string') {
+      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio ou não contém texto.' };
+    }
+    texto = texto.replace(/^\uFEFF/, '');
+    if (texto.trim() === '') {
+      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio ou não contém texto.' };
+    }
+    var csv = analisarCsv(texto);
+    return importarTabela(csv.cabecalho, csv.linhas);
+  }
+
+  function importarXlsx(entrada) {
+    var bytes = paraUint8Array(entrada);
+    if (!bytes || bytes.length === 0) {
+      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio.' };
+    }
+    if (ehAssinaturaOle2(bytes)) {
+      throw erroXls(
+        'Este arquivo está no formato antigo .xls (ou protegido por senha). Abra no Excel ou LibreOffice, salve sem senha como .xlsx ou .csv e tente importar novamente.');
+    }
+    var tabela = lerPlanilhaXlsx(bytes);
+    return importarTabela(tabela.cabecalho, tabela.linhas);
+  }
+
+  function importarArquivo(entrada, nomeArquivo) {
+    var nome = String(nomeArquivo || '').trim();
+    var nomeLower = nome.toLowerCase();
+    var temExtensao = /\.[a-z0-9]+$/i.test(nomeLower);
+
+    if (/\.xls$/i.test(nomeLower)) {
+      throw erroXls();
+    }
+    if (temExtensao && !/\.(csv|xlsx)$/i.test(nomeLower)) {
+      throw {
+        tipo: 'formato-nao-suportado',
+        mensagem: 'Este tipo de arquivo não é aceito. Salve a planilha como .xlsx ou .csv e tente importar novamente.'
+      };
+    }
+
+    var bytes = paraUint8Array(entrada);
+    if (!bytes || bytes.length === 0) {
+      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio.' };
+    }
+    if (ehAssinaturaOle2(bytes)) {
+      throw erroXls(
+        /\.xlsx$/i.test(nomeLower)
+          ? 'Este arquivo parece ser um .xls antigo renomeado ou uma planilha protegida por senha. Salve a planilha sem senha como .xlsx ou .csv e tente importar novamente.'
+          : null
+      );
+    }
+
+    if (/\.xlsx$/i.test(nomeLower) || (!temExtensao && ehAssinaturaZip(bytes))) {
+      return importarXlsx(bytes);
+    }
+    return importarCsv(decodificarBytes(bytes));
+  }
+
+  // Substitui a sessão somente quando o novo arquivo (CSV ou XLSX) for válido e, se já houver sessão ativa, confirmado.
+  function substituirSessao(estadoAtual, entrada, confirmar) {
     var novoEstado;
     try {
-      novoEstado = importarCsv(texto);
+      if (typeof entrada === 'string') {
+        novoEstado = importarCsv(entrada);
+      } else if (entrada && typeof entrada === 'object' && ('bytes' in entrada || 'nome' in entrada)) {
+        novoEstado = importarArquivo(entrada.bytes, entrada.nome);
+      } else {
+        novoEstado = importarArquivo(entrada, '');
+      }
     } catch (erro) {
       return {
         substituida: false,
@@ -668,6 +1615,8 @@ var Nucleo = (function () {
   return {
     decodificarBytes: decodificarBytes,
     importarCsv: importarCsv,
+    importarXlsx: importarXlsx,
+    importarArquivo: importarArquivo,
     substituirSessao: substituirSessao,
     aplicarFiltros: aplicarFiltros,
     visao: visao,
@@ -799,7 +1748,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       vazio.appendChild(el('b', null, 'Nenhuma planilha importada.'));
       vazio.appendChild(document.createElement('br'));
       vazio.appendChild(document.createTextNode(
-        'Volte para a tela “1. Importar planilha” e escolha um arquivo .csv.'));
+        'Volte para a tela “1. Importar planilha” e escolha um arquivo .csv ou .xlsx.'));
       caixa.appendChild(vazio);
       return;
     }
@@ -963,37 +1912,50 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     return bloco;
   }
 
+  function aplicarResultadoImportacao(res, inputArquivo) {
+    inputArquivo.value = '';
+    if (res.erro) {
+      renderErro(res.erro.mensagem ? res.erro.mensagem : 'Erro desconhecido ao importar o arquivo.');
+      return;
+    }
+    if (res.cancelada) {
+      return;
+    }
+    estado = res.estado;
+    achadoAberto = null;
+    renderResumo(estado);
+    renderVisao();
+    mostrarTela('importar');
+  }
+
   document.getElementById('arquivo').addEventListener('change', function (evento) {
     var inputArquivo = evento.target;
     var arquivo = inputArquivo.files && inputArquivo.files[0];
     if (!arquivo) { return; }
+
+    function confirmarSubstituicao() {
+      return window.confirm(
+        'Isto substitui a sessão atual (os achados e ajustes carregados serão perdidos). Continuar?');
+    }
+
+    // Recusa .xls (e extensões não suportadas) imediatamente, sem sequer iniciar a leitura do arquivo.
+    var nome = String(arquivo.name || '');
+    if (/\.[a-z0-9]+$/i.test(nome) && !/\.(csv|xlsx)$/i.test(nome)) {
+      aplicarResultadoImportacao(
+        Nucleo.substituirSessao(estado, { bytes: new Uint8Array(0), nome: nome }, confirmarSubstituicao),
+        inputArquivo
+      );
+      return;
+    }
+
     var leitor = new FileReader();
     leitor.onload = function () {
-      var texto;
-      try {
-        texto = Nucleo.decodificarBytes(new Uint8Array(leitor.result));
-      } catch (erro) {
-        inputArquivo.value = '';
-        renderErro('Não consegui ler o arquivo. Tente salvar a planilha como CSV (UTF-8 ou Windows-1252).');
-        return;
-      }
-      var res = Nucleo.substituirSessao(estado, texto, function () {
-        return window.confirm(
-          'Isto substitui a sessão atual (os achados e ajustes carregados serão perdidos). Continuar?');
-      });
-      inputArquivo.value = '';
-      if (res.erro) {
-        renderErro(res.erro.mensagem ? res.erro.mensagem : 'Erro desconhecido ao importar o arquivo.');
-        return;
-      }
-      if (res.cancelada) {
-        return;
-      }
-      estado = res.estado;
-      achadoAberto = null;
-      renderResumo(estado);
-      renderVisao();
-      mostrarTela('importar');
+      var res = Nucleo.substituirSessao(
+        estado,
+        { bytes: new Uint8Array(leitor.result), nome: nome },
+        confirmarSubstituicao
+      );
+      aplicarResultadoImportacao(res, inputArquivo);
     };
     leitor.onerror = function () {
       inputArquivo.value = '';

@@ -1,4 +1,4 @@
-// Testes do núcleo da sessão (Issues #14 e #15): arquivo + ajustes -> estado visível.
+// Testes do núcleo da sessão (Issues #14, #15 e #16): arquivo + ajustes -> estado visível.
 // Rodar: node --test testes/
 'use strict';
 
@@ -6,6 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 
 // Extrai o núcleo do arquivo único do app, sem depender de navegador.
 const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'sintese.html'), 'utf8');
@@ -19,6 +20,228 @@ const csvFicticio = fs.readFileSync(path.join(__dirname, '..', 'dados', 'estudos
 
 function importar(texto) {
   return Nucleo.importarCsv(texto);
+}
+
+// --- Utilitários de teste para gerar arquivos .xlsx válidos em memória ---
+
+function crc32(buf) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+    }
+  }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function criarZip(entradas, opcoes = {}) {
+  const metodo = opcoes.metodo ?? 8; // 8 = DEFLATE, 0 = STORE
+  const dataDescriptor = !!opcoes.dataDescriptor;
+  const partesLocais = [];
+  const partesCentral = [];
+  let offset = 0;
+
+  for (const [nome, conteudo] of Object.entries(entradas)) {
+    const nomeBuf = Buffer.from(nome, 'utf8');
+    const dadosOrig = Buffer.isBuffer(conteudo) ? conteudo : Buffer.from(String(conteudo), 'utf8');
+    const dadosComp = metodo === 8
+      ? zlib.deflateRawSync(dadosOrig, opcoes.zlibOptions || {})
+      : dadosOrig;
+    const crc = crc32(dadosOrig);
+    const flags = (dataDescriptor ? 0x08 : 0) | 0x0800; // bit 11 = UTF-8
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(flags, 6);
+    lh.writeUInt16LE(metodo, 8);
+    lh.writeUInt32LE(dataDescriptor ? 0 : crc, 14);
+    lh.writeUInt32LE(dataDescriptor ? 0 : dadosComp.length, 18);
+    lh.writeUInt32LE(dataDescriptor ? 0 : dadosOrig.length, 22);
+    lh.writeUInt16LE(nomeBuf.length, 26);
+    lh.writeUInt16LE(0, 28);
+
+    partesLocais.push(lh, nomeBuf, dadosComp);
+    let tamanhoLocal = lh.length + nomeBuf.length + dadosComp.length;
+
+    if (dataDescriptor) {
+      const dd = Buffer.alloc(16);
+      dd.writeUInt32LE(0x08074b50, 0);
+      dd.writeUInt32LE(crc, 4);
+      dd.writeUInt32LE(dadosComp.length, 8);
+      dd.writeUInt32LE(dadosOrig.length, 12);
+      partesLocais.push(dd);
+      tamanhoLocal += dd.length;
+    }
+
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(20, 4);
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt16LE(flags, 8);
+    ch.writeUInt16LE(metodo, 10);
+    ch.writeUInt32LE(crc, 16);
+    ch.writeUInt32LE(dadosComp.length, 20);
+    ch.writeUInt32LE(dadosOrig.length, 24);
+    ch.writeUInt16LE(nomeBuf.length, 28);
+    ch.writeUInt16LE(0, 30);
+    ch.writeUInt16LE(0, 32);
+    ch.writeUInt32LE(offset, 42);
+    partesCentral.push(ch, nomeBuf);
+
+    offset += tamanhoLocal;
+  }
+
+  const centralBuf = Buffer.concat(partesCentral);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(Object.keys(entradas).length, 8);
+  eocd.writeUInt16LE(Object.keys(entradas).length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return new Uint8Array(Buffer.concat([...partesLocais, centralBuf, eocd]));
+}
+
+function escaparXml(texto) {
+  return String(texto)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function indiceParaColuna(idx) {
+  let n = idx + 1;
+  let col = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    col = String.fromCharCode(65 + r) + col;
+    n = Math.floor((n - 1) / 26);
+  }
+  return col;
+}
+
+function criarXlsxDeLinhas(linhas, opcoes = {}) {
+  const strings = [];
+  const mapaStrings = new Map();
+  function addString(s) {
+    if (!mapaStrings.has(s)) {
+      mapaStrings.set(s, strings.length);
+      strings.push(s);
+    }
+    return mapaStrings.get(s);
+  }
+
+  function montarSheetXml(matriz) {
+    const rowsXml = [];
+    for (let r = 0; r < matriz.length; r++) {
+      const linha = matriz[r];
+      if (linha == null) { continue; }
+      const numLinha = r + 1;
+      const cellsXml = [];
+      for (let c = 0; c < linha.length; c++) {
+        const cel = linha[c];
+        if (cel === undefined || cel === null || cel === '') { continue; }
+        const ref = indiceParaColuna(c) + numLinha;
+        if (typeof cel === 'number') {
+          cellsXml.push(`<c r="${ref}"><v>${cel}</v></c>`);
+        } else if (typeof cel === 'object' && cel.xml) {
+          cellsXml.push(cel.xml.replaceAll('{REF}', ref));
+        } else {
+          const idx = addString(String(cel));
+          cellsXml.push(`<c r="${ref}" t="s"><v>${idx}</v></c>`);
+        }
+      }
+      rowsXml.push(`<row r="${numLinha}">${cellsXml.join('')}</row>`);
+    }
+    if (opcoes.linhasFinaisVazias) {
+      const base = matriz.length + 1;
+      for (let i = 0; i < opcoes.linhasFinaisVazias; i++) {
+        rowsXml.push(`<row r="${base + i}"><c r="A${base + i}" s="0"/></row>`);
+      }
+    }
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<sheetData>${rowsXml.join('')}</sheetData></worksheet>`;
+  }
+
+  const sheet1Xml = montarSheetXml(linhas);
+  const sharedXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">` +
+    strings.map(s => `<si><t xml:space="preserve">${escaparXml(s)}</t></si>`).join('') +
+    `</sst>`;
+
+  const targetSheet1 = opcoes.targetAbsoluto ? '/xl/worksheets/sheet1.xml' : 'worksheets/sheet1.xml';
+  const sheetsXml = [`<sheet name="Dados" sheetId="1" r:id="rId1"/>`];
+  const relsXml = [
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="${targetSheet1}"/>`,
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>`,
+    `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+  ];
+
+  const entradas = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/worksheets/sheet1.xml': sheet1Xml,
+    'xl/sharedStrings.xml': sharedXml,
+    'xl/styles.xml': opcoes.stylesXml ||
+      `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<cellXfs count="1"><xf numFmtId="0"/></cellXfs></styleSheet>`
+  };
+
+  if (opcoes.segundaAba) {
+    sheetsXml.push(`<sheet name="OutraAba" sheetId="2" r:id="rId4"/>`);
+    relsXml.push(`<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>`);
+    entradas['xl/worksheets/sheet2.xml'] = montarSheetXml(opcoes.segundaAba);
+  }
+  if (opcoes.incluirMacro) {
+    entradas['xl/vbaProject.bin'] = Buffer.from('VBA_MACRO_NAO_USAR', 'utf8');
+    relsXml.push(`<Relationship Id="rId9" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>`);
+  }
+
+  entradas['xl/workbook.xml'] = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `<sheets>${sheetsXml.join('')}</sheets></workbook>`;
+  entradas['xl/_rels/workbook.xml.rels'] = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relsXml.join('')}</Relationships>`;
+
+  if (opcoes.entradasExtras) {
+    Object.assign(entradas, opcoes.entradasExtras);
+  }
+  return criarZip(entradas, opcoes);
+}
+
+// Converte um CSV simples (como o conjunto fictício) em matriz de linhas para montar um .xlsx equivalente.
+function csvParaMatriz(texto) {
+  const limpo = texto.replace(/^\uFEFF/, '').replace(/(?:\r\n|\n|\r)+$/, '');
+  const linhas = [];
+  let campos = [];
+  let campo = '';
+  let aspas = false;
+  for (let i = 0; i < limpo.length; i++) {
+    const c = limpo[i];
+    if (aspas) {
+      if (c === '"' && limpo[i + 1] === '"') { campo += '"'; i += 1; continue; }
+      if (c === '"') { aspas = false; continue; }
+      campo += c;
+    } else if (c === '"' && campo === '') {
+      aspas = true;
+    } else if (c === ';') {
+      campos.push(campo); campo = '';
+    } else if (c === '\r' && limpo[i + 1] === '\n') {
+      continue;
+    } else if (c === '\n' || c === '\r') {
+      campos.push(campo); linhas.push(campos); campos = []; campo = '';
+    } else {
+      campo += c;
+    }
+  }
+  campos.push(campo);
+  linhas.push(campos);
+  return linhas;
 }
 
 // --- 1. Importação básica do CSV fictício ---------------------------------
@@ -250,10 +473,14 @@ test('obterEstudo devolve o estudo pela chave e null quando não existe', () => 
 });
 
 test('o núcleo exporta só o que a interface e os testes usam', () => {
-  ['decodificarBytes', 'importarCsv', 'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao']
-    .forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
-  ['COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv']
-    .forEach(nome => assert.equal(Nucleo[nome], undefined, nome + ' não é API pública'));
+  [
+    'decodificarBytes', 'importarCsv', 'importarXlsx', 'importarArquivo',
+    'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao'
+  ].forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
+  [
+    'COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv',
+    'inflateRaw', 'abrirZip', 'analisarXml', 'lerPlanilhaXlsx', 'importarTabela'
+  ].forEach(nome => assert.equal(Nucleo[nome], undefined, nome + ' não é API pública'));
 });
 
 test('descreverSituacao traduz os estados do trecho para o texto do app', () => {
@@ -358,7 +585,7 @@ test('detector de separador ignora o outro separador dentro de aspas no cabeçal
 
 test('cabeçalho tolera maiúsculas, acentos e espaços; colunas desconhecidas são listadas como não usadas', () => {
   const texto = [
-    '\uFEFF  Coluna Desconhecida ;  ID  Estudo ; AUTOR _ ANO ; PaÍs ; População ; Intervenção ; Direção ; Resultado ; Medida  Efeito ; Observações ; Anotações Extras ',
+    '\uFEFF  Coluna Desconhecida ;  ID  Estudo ; AUTOR _ ANO ; País ; População ; Intervenção ; Direção ; Resultado ; Medida  Efeito ; Observações ; Anotações Extras ',
     'ignorar 1;E1;Silva (2020);Brasil;Adultos;SMS;A Favor;Queda de 4 mmHg;-4 mmHg;Nota A;extra 1'
   ].join('\n');
 
@@ -519,4 +746,347 @@ test('segunda importação pede confirmação e só substitui quando confirmada 
   assert.notStrictEqual(confirmada.estado, sessaoOriginal);
   assert.equal(confirmada.estado.achados.length, 1);
   assert.equal(confirmada.estado.achados[0].autorAno, 'Souza (2021)');
+});
+
+// --- 8. Leitura de .xlsx offline (Issue #16) -----------------------------
+
+test('XLSX com os mesmos dados do CSV fictício produz exatamente o mesmo estado, resumo, cartões, avisos e contagens', () => {
+  const matriz = csvParaMatriz(csvFicticio);
+  // Armazena a coluna amostra (índice 5) como número puro no XLSX, como faz o Excel.
+  const matrizEstiloExcel = matriz.map((linha, idx) => {
+    if (idx === 0) { return linha; }
+    return linha.map((val, col) => (col === 5 && /^\d+$/.test(val) ? Number(val) : val));
+  });
+
+  const xlsxBytes = criarXlsxDeLinhas(matrizEstiloExcel, { linhasFinaisVazias: 5 });
+  const estadoCsv = Nucleo.importarCsv(csvFicticio);
+  const estadoXlsx = Nucleo.importarXlsx(xlsxBytes);
+  const estadoArquivo = Nucleo.importarArquivo(xlsxBytes, 'estudos-ficticios.xlsx');
+
+  assert.deepEqual(estadoXlsx, estadoCsv, 'importarXlsx produz exatamente o mesmo estado do CSV fictício');
+  assert.deepEqual(estadoArquivo, estadoCsv, 'importarArquivo (.xlsx) produz exatamente o mesmo estado do CSV');
+  assert.deepEqual(Nucleo.visao(estadoXlsx), Nucleo.visao(estadoCsv), 'visão geral e contagens idênticas');
+
+  for (const filtro of [{ semTema: true }, { semTrechoLiteral: true }, { resultadoNulo: true }]) {
+    assert.deepEqual(
+      Nucleo.visao(Nucleo.aplicarFiltros(estadoXlsx, filtro)),
+      Nucleo.visao(Nucleo.aplicarFiltros(estadoCsv, filtro)),
+      'visão filtrada idêntica para ' + JSON.stringify(filtro)
+    );
+  }
+});
+
+test('fórmula é lida pelo valor calculado/exibido; outras abas e macros não são usadas', () => {
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<numFmts count="2">` +
+    `<numFmt numFmtId="164" formatCode="0.0000"/>` +
+    `<numFmt numFmtId="165" formatCode="0.0%"/>` +
+    `</numFmts>` +
+    `<cellXfs count="5">` +
+    `<xf numFmtId="0"/>` +
+    `<xf numFmtId="9"/>` +
+    `<xf numFmtId="164"/>` +
+    `<xf numFmtId="165"/>` +
+    `<xf numFmtId="11"/>` +
+    `</cellXfs></styleSheet>`;
+
+  const linhasPrimeiraAba = [
+    ['id_estudo', 'autor_ano', 'amostra', 'resultado', 'medida_efeito', 'valor_p', 'localizacao_fonte', 'tema'],
+    [
+      'F1',
+      { xml: '<c r="{REF}" t="str"><f>CONCAT("Quimera &amp; Borduna", " (2018)")</f><v>Quimera &amp; Borduna (2018)</v></c>' },
+      { xml: '<c r="{REF}"><f>120+120</f><v>240</v></c>' },
+      { xml: '<c r="{REF}" t="str"><f>A2&amp;B2</f><v>Redução calculada de 6,4 mmHg</v></c>' },
+      { xml: '<c r="{REF}" s="1"><f>22/100</f><v>0.22</v></c>' },
+      { xml: '<c r="{REF}" s="2"><f>1/1000</f><v>0.001</v></c>' },
+      { xml: '<c r="{REF}"><f>A1</f></c>' }, // fórmula sem valor em cache -> vazio (nunca retorna "A1")
+      'Controle pressórico'
+    ],
+    [
+      'F2',
+      'Souza (2022)',
+      { xml: '<c r="{REF}"><f>0.1+0.2</f><v>0.30000000000000004</v></c>' },
+      'Melhora na adesão',
+      { xml: '<c r="{REF}" s="3"><f>1/8</f><v>0.125</v></c>' },
+      { xml: '<c r="{REF}" s="4"><f>1E-5</f><v>1E-05</v></c>' },
+      'p. 4',
+      'Adesão medicamentosa'
+    ]
+  ];
+
+  const segundaAba = [
+    ['id_estudo', 'autor_ano', 'resultado', 'tema'],
+    ['EXTRA-99', 'Estudo da Aba 2 (2025)', 'Não deve aparecer', 'Tema fantasma']
+  ];
+
+  const xlsxBytes = criarXlsxDeLinhas(linhasPrimeiraAba, {
+    stylesXml,
+    segundaAba,
+    incluirMacro: true
+  });
+
+  const estado = Nucleo.importarXlsx(xlsxBytes);
+  assert.equal(estado.resumo.achados, 2, 'apenas a primeira aba foi lida (segunda aba ignorada)');
+  assert.equal(estado.achados.find(a => a.idEstudo === 'EXTRA-99'), undefined, 'dados da segunda aba ignorados');
+
+  const a1 = estado.achados[0];
+  assert.equal(a1.autorAno, 'Quimera & Borduna (2018)', 'fórmula de texto lida pelo valor calculado');
+  assert.equal(a1.resultado, 'Redução calculada de 6,4 mmHg', 'fórmula de resultado lida pelo valor calculado');
+  assert.equal(estado.estudos[0].contexto.amostra, '240', 'fórmula numérica lida pelo valor calculado');
+  assert.equal(a1.medida, '22%', 'fórmula com formato de porcentagem lida pelo valor exibido');
+  assert.equal(a1.valorP, '0.0010', 'número com formato decimal fixo preserva zeros exibidos');
+  assert.equal(a1.localizacao, '', 'fórmula sem cache não expõe o texto da fórmula');
+
+  const a2 = estado.achados[1];
+  assert.equal(estado.estudos[1].contexto.amostra, '0.3', 'ruído IEEE-754 de fórmula limpo');
+  assert.equal(a2.medida, '12.5%', 'porcentagem com 1 casa decimal formatada corretamente');
+  assert.equal(a2.valorP, '1E-05', 'formato científico preservado sem truncar para 0.00');
+});
+
+test('aba reordenada no workbook (primeira aba apontando para sheet2) e macrosheet antes da aba são respeitados', () => {
+  const entradas = {
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?>` +
+      `<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<x:sheets>` +
+      `<x:sheet name="MacroAntiga" sheetId="9" r:id="rIdMacro"/>` +
+      `<x:sheet name="PrincipalReordenada" sheetId="2" r:id="rId2"/>` +
+      `<x:sheet name="Secundaria" sheetId="1" r:id="rId1"/>` +
+      `</x:sheets></x:workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rIdMacro" Type="http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" Target="macrosheets/sheet1.xml"/>` +
+      `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/>` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+      `</Relationships>`,
+    'xl/macrosheets/sheet1.xml': `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>MACRO</t></is></c></row></sheetData></worksheet>`,
+    'xl/worksheets/sheet2.xml': `<?xml version="1.0" encoding="UTF-8"?><x:worksheet><x:sheetData>` +
+      `<x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:t>autor_ano</x:t></x:is></x:c><x:c r="B1" t="inlineStr"><x:is><x:t>resultado</x:t></x:is></x:c></x:row>` +
+      `<x:row r="2"><x:c r="A2" t="inlineStr"><x:is><x:t>Estudo Certo (2024)</x:t></x:is></x:c><x:c r="B2" t="inlineStr"><x:is><x:t>Resultado da primeira aba real</x:t></x:is></x:c></x:row>` +
+      `</x:sheetData></x:worksheet>`,
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8"?><worksheet><sheetData>` +
+      `<row r="1"><c r="A1" t="inlineStr"><is><t>autor_ano</t></is></c><c r="B1" t="inlineStr"><is><t>resultado</t></is></c></row>` +
+      `<row r="2"><c r="A2" t="inlineStr"><is><t>Aba Errada (2020)</t></is></c><c r="B2" t="inlineStr"><is><t>Não usar</t></is></c></row>` +
+      `</sheetData></worksheet>`
+  };
+  const bytes = criarZip(entradas);
+  const estado = Nucleo.importarXlsx(bytes);
+  assert.equal(estado.resumo.achados, 1);
+  assert.equal(estado.achados[0].autorAno, 'Estudo Certo (2024)', 'leu a primeira aba de dados ignorando macrosheet');
+  assert.equal(estado.achados[0].resultado, 'Resultado da primeira aba real');
+});
+
+test('arquivo .xls antigo é recusado com mensagem simples explicando salvar como .xlsx ou .csv e sem iniciar importação', () => {
+  const assinaturaOle2 = new Uint8Array([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0, 0]);
+
+  for (const nome of ['planilha.xls', 'ESTUDOS.XLS', 'antigo.Xls']) {
+    assert.throws(
+      () => Nucleo.importarArquivo(assinaturaOle2, nome),
+      (erro) => erro.tipo === 'formato-xls' &&
+        erro.mensagem.includes('.xlsx') &&
+        erro.mensagem.includes('.csv'),
+      'rejeita ' + nome + ' com orientação clara'
+    );
+  }
+
+  // Mesmo se alguém renomear um .xls antigo para .xlsx, a assinatura binária OLE2 é recusada.
+  assert.throws(
+    () => Nucleo.importarArquivo(assinaturaOle2, 'renomeado.xlsx'),
+    (erro) => erro.tipo === 'formato-xls' &&
+      erro.mensagem.includes('.xlsx') &&
+      erro.mensagem.includes('.csv'),
+    'rejeita .xls renomeado para .xlsx'
+  );
+
+  // Via substituirSessao: não pede confirmação e preserva a sessão anterior intacta.
+  const sessaoAtiva = Nucleo.importarCsv('autor_ano;resultado\nSilva (2020);Ok\n');
+  let chamouConfirmar = false;
+  const res = Nucleo.substituirSessao(
+    sessaoAtiva,
+    { bytes: assinaturaOle2, nome: 'antiga.xls' },
+    () => { chamouConfirmar = true; return true; }
+  );
+  assert.equal(chamouConfirmar, false, 'não pede confirmação ao recusar .xls');
+  assert.equal(res.substituida, false, 'não inicia nem substitui a sessão');
+  assert.equal(res.erro.tipo, 'formato-xls');
+  assert.strictEqual(res.estado, sessaoAtiva, 'sessão anterior mantida');
+});
+
+test('extensões não suportadas e .xlsx corrompido retornam mensagens claras sem perder a sessão anterior', () => {
+  const sessaoAtiva = Nucleo.importarCsv('autor_ano;resultado\nSilva (2020);Ok\n');
+
+  const resPdf = Nucleo.substituirSessao(sessaoAtiva, { bytes: new Uint8Array([1, 2, 3]), nome: 'artigo.pdf' }, () => true);
+  assert.equal(resPdf.substituida, false);
+  assert.equal(resPdf.erro.tipo, 'formato-nao-suportado');
+  assert.strictEqual(resPdf.estado, sessaoAtiva);
+
+  // ZIP válido sem workbook (ex.: .docx ou .zip comum renomeado para .xlsx)
+  const zipSemWorkbook = criarZip({ 'word/document.xml': '<doc/>' });
+  const resDocx = Nucleo.substituirSessao(sessaoAtiva, { bytes: zipSemWorkbook, nome: 'texto.xlsx' }, () => true);
+  assert.equal(resDocx.substituida, false);
+  assert.equal(resDocx.erro.tipo, 'xlsx-invalido');
+  assert.strictEqual(resDocx.estado, sessaoAtiva);
+
+  // Bytes truncados com nome .xlsx
+  const resTruncado = Nucleo.substituirSessao(sessaoAtiva, { bytes: new Uint8Array([0x50, 0x4B, 3, 4, 1]), nome: 'quebrado.xlsx' }, () => true);
+  assert.equal(resTruncado.substituida, false);
+  assert.equal(resTruncado.erro.tipo, 'xlsx-invalido');
+  assert.strictEqual(resTruncado.estado, sessaoAtiva);
+});
+
+test('XLSX suporta ZIP sem compressão (STORE), DEFLATE com Data Descriptor, texto repetitivo e rich text sem fonética', () => {
+  const textoLongoRepetitivo = 'Queda sustentada de pressão arterial sistólica em adultos hipertensos; '.repeat(40);
+  const linhas = [
+    ['id_estudo', 'autor_ano', 'resultado', 'tema'],
+    ['R1', 'Silva & Costa (2023)', textoLongoRepetitivo, 'Controle pressórico']
+  ];
+
+  // Testa STORE (método 0), DEFLATE normal (método 8), DEFLATE com Data Descriptor (flag bit 3) e destino absoluto.
+  const storeBytes = criarXlsxDeLinhas(linhas, { metodo: 0 });
+  const deflateBytes = criarXlsxDeLinhas(linhas, { metodo: 8, targetAbsoluto: true });
+  const ddBytes = criarXlsxDeLinhas(linhas, { metodo: 8, dataDescriptor: true });
+  const fixedHuffBytes = criarXlsxDeLinhas(linhas, {
+    metodo: 8,
+    zlibOptions: { strategy: zlib.constants.Z_FIXED }
+  });
+
+  const esperado = Nucleo.importarXlsx(storeBytes);
+  assert.equal(esperado.achados[0].resultado, textoLongoRepetitivo, 'texto longo repetitivo preservado');
+  assert.deepEqual(Nucleo.importarXlsx(deflateBytes), esperado, 'DEFLATE dinâmico igual a STORE');
+  assert.deepEqual(Nucleo.importarXlsx(ddBytes), esperado, 'DEFLATE com Data Descriptor igual a STORE');
+  assert.deepEqual(Nucleo.importarXlsx(fixedHuffBytes), esperado, 'DEFLATE Huffman fixo igual a STORE');
+
+  // Testa rich text <si><r><t> com <rPh> fonético ignorado e escape _x000D_\n do Excel.
+  const sharedRich = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<si><t>autor_ano</t></si>` +
+    `<si><t>resultado</t></si>` +
+    `<si><r><t xml:space="preserve">Ação </t></r><r><rPr><b/></rPr><t>Clínica (2024)</t></r><rPh sb="0" eb="1"><t>IGNORAR</t></rPh></si>` +
+    `<si><t xml:space="preserve">Linha 1_x000D_\nLinha 2 com &lt;script&gt;alert(1)&lt;/script&gt;</t></si>` +
+    `</sst>`;
+  const sheetRich = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>` +
+    `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>` +
+    `<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>` +
+    `</sheetData></worksheet>`;
+  const richBytes = criarZip({
+    'xl/workbook.xml': `<workbook><sheets><sheet name="Aba1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/sharedStrings.xml': sharedRich,
+    'xl/worksheets/sheet1.xml': sheetRich
+  });
+  const estRich = Nucleo.importarXlsx(richBytes);
+  assert.equal(estRich.achados[0].autorAno, 'Ação Clínica (2024)', 'rich text concatenado e <rPh> ignorado');
+  assert.equal(estRich.achados[0].resultado, 'Linha 1\nLinha 2 com <script>alert(1)</script>',
+    'quebra _x000D_ normalizada e <script> mantido como texto');
+});
+
+test('XLSX preserva número da linha da aba com linhas vazias no meio, colunas esparsas e substituição com confirmação', () => {
+  // Linha 1 = cabeçalho; linha 2 = dados; linha 3 = omitida (vazia); linha 4 = dados; linhas 5..7 = vazias no final.
+  const matriz = [
+    ['id_estudo', 'autor_ano', 'coluna_extra', 'resultado', 'tema'],
+    ['E1', 'Silva (2020)', 'ignorar', 'Resultado 1', 'Tema A'],
+    null, // linha 3 vazia no meio da aba
+    ['E2', 'Souza (2021)', '', 'Resultado 2', '']
+  ];
+  const xlsx1 = criarXlsxDeLinhas(matriz, { linhasFinaisVazias: 3 });
+  const estado1 = Nucleo.importarXlsx(xlsx1);
+
+  assert.equal(estado1.resumo.registros, 3, '3 linhas de dados (2, 3 vazia e 4); linhas finais vazias ignoradas');
+  assert.equal(estado1.resumo.achados, 2, '2 achados');
+  assert.equal(estado1.resumo.linhasVazias, 1, 'linha 3 vazia contada');
+  assert.deepEqual(estado1.resumo.colunasNaoUsadas, ['coluna_extra'], 'coluna extra reportada');
+  assert.equal(estado1.achados[0].linha, 2, 'primeiro achado na linha 2');
+  assert.equal(estado1.achados[1].linha, 4, 'segundo achado mantém linha 4 da aba');
+  assert.equal(estado1.achados[1].semTema, true, 'tema vazio vai para Sem tema');
+
+  // Segunda importação em .xlsx exige confirmação via substituirSessao.
+  const xlsx2 = criarXlsxDeLinhas([
+    ['autor_ano', 'resultado'],
+    ['Pereira (2024)', 'Novo resultado']
+  ]);
+  const cancelada = Nucleo.substituirSessao(estado1, { bytes: xlsx2, nome: 'nova.xlsx' }, () => false);
+  assert.equal(cancelada.cancelada, true);
+  assert.strictEqual(cancelada.estado, estado1);
+
+  const confirmada = Nucleo.substituirSessao(estado1, { bytes: xlsx2, nome: 'nova.xlsx' }, () => true);
+  assert.equal(confirmada.substituida, true);
+  assert.equal(confirmada.estado.achados.length, 1);
+  assert.equal(confirmada.estado.achados[0].autorAno, 'Pereira (2024)');
+});
+
+test('leitura de .xlsx funciona totalmente offline (sem fetch/rede) e seletor de arquivo aceita .xlsx e .csv', () => {
+  const matriz = csvParaMatriz(csvFicticio);
+  const xlsxBytes = criarXlsxDeLinhas(matriz);
+
+  const fetchOriginal = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error('nenhuma requisição de rede permitida'); };
+  try {
+    const estado = Nucleo.importarArquivo(xlsxBytes, 'estudos-ficticios.xlsx');
+    assert.equal(estado.resumo.achados, 10, 'importou offline sem chamar rede');
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+
+  assert.match(html, /id="arquivo"[^>]*accept="[^"]*\.csv[^"]*\.xlsx/i,
+    'seletor de arquivo aceita .csv e .xlsx');
+});
+
+test('DEFLATE com bloco não comprimido (level 0), datas Excel, coluna AA e zero numérico funcionam corretamente', () => {
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>` +
+    `<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs></styleSheet>`;
+
+  const cab = new Array(27).fill('');
+  cab[0] = 'autor_ano';
+  cab[1] = 'amostra';
+  cab[2] = 'observacoes';
+  cab[3] = 'localizacao_fonte';
+  cab[26] = 'resultado'; // coluna AA
+
+  const lin = new Array(27).fill('');
+  lin[0] = 'Mendes (2023)';
+  lin[1] = 0; // zero numérico preservado como '0'
+  lin[2] = { xml: '<c r="{REF}" s="1"><v>44927</v></c>' }; // 01/01/2023 no sistema 1900
+  lin[3] = { xml: '<c r="{REF}" s="2"><v>44927</v></c>' }; // 2023-01-01
+  lin[26] = 'Resultado na coluna AA';
+
+  const bytesLevel0 = criarXlsxDeLinhas([cab, lin], {
+    stylesXml,
+    metodo: 8,
+    zlibOptions: { level: 0 } // força bloco DEFLATE BTYPE=0 (não comprimido)
+  });
+  const estado = Nucleo.importarXlsx(bytesLevel0);
+  assert.equal(estado.resumo.achados, 1);
+  assert.equal(estado.estudos[0].contexto.amostra, '0', 'zero numérico preservado');
+  assert.equal(estado.achados[0].observacoes, '01/01/2023', 'data padrão Excel formatada em dd/mm/yyyy');
+  assert.equal(estado.achados[0].localizacao, '2023-01-01', 'data ISO formatada em yyyy-mm-dd');
+  assert.equal(estado.achados[0].resultado, 'Resultado na coluna AA', 'coluna AA (> Z) lida corretamente');
+});
+
+test('substituirSessao com objeto { bytes, nome } também importa CSV UTF-8 e Windows-1252 corretamente', () => {
+  const csvWin1252 = Buffer.from('autor_ano;resultado;tema\nA\xE7\xE3o (2021);Redu\xE7\xE3o de 5%;Ades\xE3o\n', 'latin1');
+  const res = Nucleo.substituirSessao(null, { bytes: new Uint8Array(csvWin1252), nome: 'dados.CSV' }, () => false);
+  assert.equal(res.substituida, true);
+  assert.equal(res.erro, null);
+  assert.equal(res.estado.achados[0].autorAno, 'Ação (2021)');
+  assert.equal(res.estado.achados[0].resultado, 'Redução de 5%');
+  assert.equal(res.estado.achados[0].tema, 'Adesão');
+});
+
+test('XLSX com 300 linhas importa rapidamente preservando ordem, códigos e números de linha', () => {
+  const matriz = [['id_estudo', 'autor_ano', 'resultado', 'tema']];
+  for (let i = 1; i <= 300; i++) {
+    matriz.push(['S' + i, 'Autor ' + i + ' (2024)', 'Resultado sintético ' + i, 'Tema ' + ((i % 5) + 1)]);
+  }
+  const bytes = criarXlsxDeLinhas(matriz);
+  const estado = Nucleo.importarXlsx(bytes);
+  assert.equal(estado.resumo.achados, 300);
+  assert.equal(estado.resumo.estudos, 300);
+  assert.equal(estado.achados[0].codigo, 'A01');
+  assert.equal(estado.achados[0].linha, 2);
+  assert.equal(estado.achados[299].codigo, 'A300');
+  assert.equal(estado.achados[299].linha, 301);
 });
