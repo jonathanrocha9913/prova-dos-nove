@@ -82,6 +82,8 @@
   .cartao .estudo { font-weight: 600; font-size: .95rem; }
   .cartao .desfecho { color: var(--suave); font-size: .87rem; }
   .cartao .resultado { font-size: .92rem; }
+  .cartao .avisos-cartao { display: flex; flex-direction: column; gap: .15rem; }
+  .cartao .item-aviso { font-size: .8rem; color: var(--alerta); }
   .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
   .tag {
     font-size: .78rem; padding: .1rem .5rem; border-radius: 999px; border: 1px solid;
@@ -182,7 +184,7 @@
     <h2 tabindex="-1" id="tit-matriz">Matriz de síntese</h2>
     <div class="vazio">
       <b>Tela ainda vazia.</b><br>
-      A tabela por tema com trecho-fonte e repetições lado a lado será implementada na fatia
+      A tabela por tema com trecho-fonte e possíveis repetições lado a lado será implementada na fatia
       “05 — Matriz de síntese rastreável”.
     </div>
   </section>
@@ -398,8 +400,10 @@ var Nucleo = (function () {
         registrarAviso(linha, 'tema', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): tema vazio — achado em Sem tema.');
       }
       if (achado.semTrechoLiteral) {
-        achado.avisos.push('Sem trecho literal (' + (situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase') + ').');
-        registrarAviso(linha, 'trecho_fonte', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): sem trecho literal (' + (situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase') + ').');
+        var situacaoTxt = situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
+        achado.avisos.push('Sem trecho literal (' + situacaoTxt + ').');
+        registrarAviso(linha, 'trecho_fonte',
+          'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): sem trecho literal (' + situacaoTxt + ').');
       }
       if (achado.resultadoNulo) {
         achado.avisos.push('Resultado nulo (direção neutro): não é benefício.');
@@ -435,6 +439,17 @@ var Nucleo = (function () {
       achados.push(achado);
     });
 
+    // Aviso de identidade compartilhado: o grupo, a lista da importação e os achados recebem a mesma mensagem.
+    function avisarGrupo(grupo, msg) {
+      grupo.forEach(function (e) {
+        e.avisos.push(msg);
+        registrarAviso(e.achados.length ? estudoPrimeiraLinha(e, achados) : 0, 'id_estudo', msg);
+        e.achados.forEach(function (cod) {
+          achadoPorCodigo(achados, cod).avisos.push(msg);
+        });
+      });
+    }
+
     // Identidade do estudo: mesmo autor_ano com id_estudo diferente = dois estudos, com aviso.
     var porAutor = {};
     estudos.forEach(function (e) {
@@ -445,14 +460,8 @@ var Nucleo = (function () {
       var grupo = porAutor[autorKey];
       if (grupo.length < 2) { return; }
       var ids = grupo.map(function (e) { return e.idEstudo; }).join(', ');
-      grupo.forEach(function (e) {
-        var msg = 'Mesmo autor_ano com id_estudo diferente (' + ids + '): tratados como estudos diferentes, sem fusão.';
-        e.avisos.push(msg);
-        registrarAviso(e.achados.length ? estudoPrimeiraLinha(e, achados) : 0, 'id_estudo', msg);
-        e.achados.forEach(function (cod) {
-          achadoPorCodigo(achados, cod).avisos.push(msg);
-        });
-      });
+      avisarGrupo(grupo,
+        'Mesmo autor_ano com id_estudo diferente (' + ids + '): tratados como estudos diferentes, sem fusão.');
     });
 
     // Mesmo id_estudo com autor_ano diferente: aviso e mantém os dois registros.
@@ -466,20 +475,14 @@ var Nucleo = (function () {
       var grupo = porId[chaveId];
       if (grupo.length < 2) { return; }
       var autores = grupo.map(function (e) { return e.autorAno; }).join(' | ');
-      grupo.forEach(function (e) {
-        var msg = 'Mesmo id_estudo com autor_ano diferente (' + autores + '): mantidos os dois registros.';
-        e.avisos.push(msg);
-        registrarAviso(estudoPrimeiraLinha(e, achados), 'id_estudo', msg);
-        e.achados.forEach(function (cod) {
-          achadoPorCodigo(achados, cod).avisos.push(msg);
-        });
-      });
+      avisarGrupo(grupo,
+        'Mesmo id_estudo com autor_ano diferente (' + autores + '): mantidos os dois registros.');
     });
 
     return {
       achados: achados,
       estudos: estudos,
-      filtros: { semTrechoLiteral: false, semTema: false, resultadoNulo: false },
+      filtros: criarFiltros(),
       resumo: {
         registros: csv.linhas.length,
         achados: achados.length,
@@ -496,7 +499,7 @@ var Nucleo = (function () {
   function estudoPrimeiraLinha(estudo, achados) {
     for (var i = 0; i < achados.length; i++) {
       if (achados[i].estudoChave === estudo.chave) { return achados[i].linha; }
-  }
+    }
     return 0;
   }
   function achadoPorCodigo(achados, codigo) {
@@ -515,23 +518,49 @@ var Nucleo = (function () {
     return false;
   }
 
-  function aplicarFiltros(estado, filtros) {
+  // Filtros da sessão: sempre o trio completo, para não depender de cada chamador lembrar os três.
+  function criarFiltros(ajustes) {
+    var base = { semTrechoLiteral: false, semTema: false, resultadoNulo: false };
+    if (!ajustes) { return base; }
+    return {
+      semTrechoLiteral: 'semTrechoLiteral' in ajustes ? !!ajustes.semTrechoLiteral : base.semTrechoLiteral,
+      semTema: 'semTema' in ajustes ? !!ajustes.semTema : base.semTema,
+      resultadoNulo: 'resultadoNulo' in ajustes ? !!ajustes.resultadoNulo : base.resultadoNulo
+    };
+  }
+
+  function aplicarFiltros(estado, ajustes) {
+    var atuais = estado.filtros;
     return {
       achados: estado.achados,
       estudos: estado.estudos,
       resumo: estado.resumo,
-      filtros: {
-        semTrechoLiteral: !!filtros.semTrechoLiteral,
-        semTema: !!filtros.semTema,
-        resultadoNulo: !!filtros.resultadoNulo
-      }
+      filtros: criarFiltros({
+        semTrechoLiteral: ajustes && 'semTrechoLiteral' in ajustes ? ajustes.semTrechoLiteral : atuais.semTrechoLiteral,
+        semTema: ajustes && 'semTema' in ajustes ? ajustes.semTema : atuais.semTema,
+        resultadoNulo: ajustes && 'resultadoNulo' in ajustes ? ajustes.resultadoNulo : atuais.resultadoNulo
+      })
     };
+  }
+
+  function obterEstudo(estado, chave) {
+    for (var i = 0; i < estado.estudos.length; i++) {
+      if (estado.estudos[i].chave === chave) { return estado.estudos[i]; }
+    }
+    return null;
+  }
+
+  function descreverSituacao(situacao) {
+    if (situacao === 'literal') { return 'literal'; }
+    return situacao === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
   }
 
   // Estado visível: grupos (Sem tema sempre primeiro) com contagens de achados
   // e de estudos distintos, já aplicando os filtros da sessão.
   function visao(estado) {
     var visiveis = estado.achados.filter(function (a) { return passaFiltros(a, estado.filtros); });
+    var estudosVisiveis = {};
+    visiveis.forEach(function (a) { estudosVisiveis[a.estudoChave] = true; });
     var temas = {};
     estado.achados.forEach(function (a) {
       if (!a.semTema) { temas[a.tema] = true; }
@@ -562,18 +591,18 @@ var Nucleo = (function () {
       grupos: grupos,
       total: estado.achados.length,
       visiveis: visiveis.length,
-      estudos: estado.estudos.length
+      estudos: estado.estudos.length,
+      estudosVisiveis: Object.keys(estudosVisiveis).length
     };
   }
 
   return {
-    COLUNAS_CONHECIDAS: COLUNAS_CONHECIDAS,
     decodificarBytes: decodificarBytes,
-    detectarSeparador: detectarSeparador,
-    analisarCsv: analisarCsv,
     importarCsv: importarCsv,
     aplicarFiltros: aplicarFiltros,
-    visao: visao
+    visao: visao,
+    obterEstudo: obterEstudo,
+    descreverSituacao: descreverSituacao
   };
 })();
 if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; }
@@ -691,7 +720,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
 
     var resumoTopo = el('p', 'dica',
       'Mostrando ' + vista.visiveis + ' de ' + vista.total + ' achados · ' +
-      vista.estudos + ' estudos distintos.');
+      vista.estudosVisiveis + ' estudos distintos' +
+      (vista.visiveis < vista.total ? ' (com filtro ativo)' : '') + '.');
     caixa.appendChild(resumoTopo);
 
     var filtros = el('fieldset', 'filtros');
@@ -708,15 +738,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       input.id = id;
       input.checked = estado.filtros[par[0]];
       input.addEventListener('change', function () {
-        var novos = {
-          semTrechoLiteral: estado.filtros.semTrechoLiteral,
-          semTema: estado.filtros.semTema,
-          resultadoNulo: estado.filtros.resultadoNulo
-        };
-        novos[par[0]] = input.checked;
-        estado = Nucleo.aplicarFiltros(estado, novos);
+        var ajuste = {};
+        ajuste[par[0]] = input.checked;
+        estado = Nucleo.aplicarFiltros(estado, ajuste);
         achadoAberto = null;
         renderVisao();
+        // O re-render substitui os checkboxes: devolve o foco ao mesmo filtro.
+        var mesmo = document.getElementById(id);
+        if (mesmo) { mesmo.focus(); }
       });
       label.appendChild(input);
       label.appendChild(document.createTextNode(par[1]));
@@ -753,7 +782,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     b.appendChild(el('span', 'codigo', a.codigo + (a.idEstudo ? ' · ' + a.idEstudo : '')));
     b.appendChild(el('span', 'estudo', a.autorAno));
     if (a.desfecho) { b.appendChild(el('span', 'desfecho', a.desfecho)); }
-    b.appendChild(el('span', 'resultado', a.resultado));
+    var resultadoCurto = a.resultado.length > 140 ? a.resultado.slice(0, 137) + '…' : a.resultado;
+    b.appendChild(el('span', 'resultado', resultadoCurto));
 
     var tags = el('span', 'tags');
     if (a.semTema) { tags.appendChild(el('span', 'tag sem-tema', 'Sem tema')); }
@@ -765,11 +795,17 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     if (a.semTrechoLiteral) { tags.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
     b.appendChild(tags);
 
+    if (a.avisos.length > 0) {
+      var avisosCartao = el('span', 'avisos-cartao');
+      a.avisos.forEach(function (m) { avisosCartao.appendChild(el('span', 'item-aviso', m)); });
+      b.appendChild(avisosCartao);
+    }
+
     b.addEventListener('click', function () {
       achadoAberto = achadoAberto && achadoAberto.codigo === a.codigo ? null : a;
       renderVisao();
       if (achadoAberto) {
-        var fichaEl = document.querySelector('.ficha h3');
+        var fichaEl = document.querySelector('.ficha');
         if (fichaEl) { fichaEl.focus(); }
       }
     });
@@ -790,7 +826,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       (a.localizacao ? ' · Localização no artigo: ' + a.localizacao : '')));
     cadeia.appendChild(el('span', 'passo', '5. Trecho-fonte: ' +
       (a.situacaoTrecho === 'literal' ? a.trecho : 'aviso “sem trecho literal” (' +
-        (a.situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase') + ')')));
+        Nucleo.descreverSituacao(a.situacaoTrecho) + ')')));
     bloco.appendChild(cadeia);
 
     var dl = document.createElement('dl');
@@ -798,8 +834,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       dl.appendChild(el('dt', null, rotulo));
       dl.appendChild(el('dd', null, valor && String(valor).trim() !== '' ? String(valor) : 'não informado'));
     }
-    var estudo = null;
-    estado.estudos.forEach(function (e) { if (e.chave === a.estudoChave) { estudo = e; } });
+    var estudo = Nucleo.obterEstudo(estado, a.estudoChave);
     if (estudo) {
       par('País', estudo.contexto.pais);
       par('Desenho', estudo.contexto.desenho);
@@ -818,7 +853,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     par('Linha da planilha', String(a.linha));
     par('Localização no artigo', a.localizacao);
     par('Situação do trecho', a.situacaoTrecho === 'literal' ? 'literal' :
-      (a.situacaoTrecho === 'ausente' ? 'ausente — sem trecho literal' : 'resumo/paráfrase — sem trecho literal'));
+      Nucleo.descreverSituacao(a.situacaoTrecho) + ' — sem trecho literal');
     par('Observações', a.observacoes);
     bloco.appendChild(dl);
 

@@ -215,7 +215,55 @@ test('filtros mostram só os achados com o aviso e não escondem os demais sem f
   assert.equal(vista.visiveis, 10, 'remover filtro restaura os 10');
 });
 
-// --- 5. Segurança e privacidade ------------------------------------------
+// --- 5. Correções da revisão de código -----------------------------------
+
+test('contagem de estudos no topo reflete o conjunto visível com filtro ativo', () => {
+  const estado = importar(csvFicticio);
+  let vista = Nucleo.visao(estado);
+  assert.equal(vista.estudosVisiveis, 10, 'sem filtro: 10 estudos visíveis');
+
+  const comFiltro = Nucleo.aplicarFiltros(estado, { resultadoNulo: true });
+  vista = Nucleo.visao(comFiltro);
+  assert.equal(vista.visiveis, 2, '2 achados visíveis (FIC-06 e FIC-08)');
+  assert.equal(vista.estudosVisiveis, 2, 'contagem de estudos acompanha o visível');
+  assert.equal(vista.estudos, 10, 'total da sessão continua 10');
+});
+
+test('aplicarFiltros aceita só o filtro que muda e preserva os demais', () => {
+  const estado = importar(csvFicticio);
+  const um = Nucleo.aplicarFiltros(estado, { semTema: true });
+  assert.equal(um.filtros.semTema, true, 'semTema ligado');
+  assert.equal(um.filtros.semTrechoLiteral, false, 'semTrechoLiteral preservado');
+  const dois = Nucleo.aplicarFiltros(um, { semTrechoLiteral: true });
+  assert.equal(dois.filtros.semTema, true, 'semTema continua ligado');
+  assert.equal(dois.filtros.semTrechoLiteral, true, 'semTrechoLiteral ligado');
+  assert.equal(dois.filtros.resultadoNulo, false, 'resultadoNulo continua desligado');
+});
+
+test('obterEstudo devolve o estudo pela chave e null quando não existe', () => {
+  const estado = importar(csvFicticio);
+  const achado = estado.achados.find(a => a.idEstudo === 'FIC-03');
+  const estudo = Nucleo.obterEstudo(estado, achado.estudoChave);
+  assert.ok(estudo, 'estudo encontrado');
+  assert.equal(estudo.idEstudo, 'FIC-03', 'é o estudo do achado');
+  assert.equal(Nucleo.obterEstudo(estado, 'nao-existe'), null, 'chave desconhecida devolve null');
+});
+
+test('o núcleo exporta só o que a interface e os testes usam', () => {
+  ['decodificarBytes', 'importarCsv', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao']
+    .forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
+  ['COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv']
+    .forEach(nome => assert.equal(Nucleo[nome], undefined, nome + ' não é API pública'));
+});
+
+test('descreverSituacao traduz os estados do trecho para o texto do app', () => {
+  assert.equal(Nucleo.descreverSituacao('literal'), 'literal');
+  assert.equal(Nucleo.descreverSituacao('ausente'), 'trecho ausente');
+  assert.equal(Nucleo.descreverSituacao('resumo'), 'resumo/paráfrase');
+});
+
+
+// --- 6. Segurança e privacidade ------------------------------------------
 
 test('célula com <script> é texto e não vira HTML', () => {
   const texto = 'autor_ano;resultado;tema\n' +
@@ -226,15 +274,20 @@ test('célula com <script> é texto e não vira HTML', () => {
 });
 
 test('o arquivo do app não usa rede nem armazenamento', () => {
+  // Varredura estática do texto do app. Ela é uma checagem complementar, não uma prova
+  // de comportamento: a prova de "nenhuma requisição durante a sessão" é o teste manual
+  // com a aba Network do navegador, registrado no aceite da Issue #14.
   const proibidos = [
     'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie',
-    'XMLHttpRequest', 'fetch(', 'sendBeacon', 'WebSocket', 'navigator.onLine'
+    'XMLHttpRequest', 'fetch(', 'sendBeacon', 'WebSocket', 'navigator.onLine',
+    'EventSource', 'RTCPeerConnection', 'navigator.geolocation', 'navigator.mediaDevices'
   ];
   proibidos.forEach(palavra => {
     assert.ok(!html.includes(palavra), 'app não referencia ' + palavra);
   });
   assert.ok(!/src\s*=\s*["']https?:/i.test(html), 'sem script externo');
   assert.ok(!/href\s*=\s*["']https?:/i.test(html), 'sem link externo carregado');
+  assert.ok(!/https?:\/\//i.test(html), 'nenhuma URL externa escrita no app');
 });
 
 test('o app não usa innerHTML nem eval (conteúdo sempre como texto)', () => {
