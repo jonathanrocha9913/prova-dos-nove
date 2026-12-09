@@ -401,6 +401,10 @@ var Nucleo = (function () {
         achado.avisos.push('Sem trecho literal (' + (situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase') + ').');
         registrarAviso(linha, 'trecho_fonte', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): sem trecho literal (' + (situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase') + ').');
       }
+      if (achado.resultadoNulo) {
+        achado.avisos.push('Resultado nulo (direção neutro): não é benefício.');
+        registrarAviso(linha, 'direcao', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): resultado nulo (direção neutro) — não transformar em benefício.');
+      }
       if (idEstudo === '') {
         achado.avisos.push('Linha veio sem id_estudo: estudo identificado só por autor_ano.');
         registrarAviso(linha, 'id_estudo', 'Linha ' + linha + ' (' + codigo + '): veio sem id_estudo — estudo identificado só por autor_ano.');

@@ -56,6 +56,11 @@ test('FIC-06 e FIC-08 são resultado nulo e não viram benefício', () => {
   assert.equal(fic06.resultadoNulo, true, 'FIC-06 resultado nulo (direção neutro)');
   assert.equal(fic08.resultadoNulo, true, 'FIC-08 resultado nulo (direção neutro)');
   assert.equal(fic06.direcao, 'neutro', 'direção preservada como neutro');
+  // O aviso precisa aparecer na lista da importação (aceite manual da Issue #14)
+  const avisosNulos = estado.resumo.avisos.filter(a => a.mensagem.includes('resultado nulo'));
+  assert.ok(avisosNulos.some(a => a.mensagem.includes('FIC-06')), 'aviso de resultado nulo de FIC-06 na lista');
+  assert.ok(avisosNulos.some(a => a.mensagem.includes('FIC-08')), 'aviso de resultado nulo de FIC-08 na lista');
+  assert.ok(avisosNulos.every(a => a.campo === 'direcao'), 'aviso classificado no campo direcao');
 });
 
 test('campos com quebra de linha dentro de aspas não quebram o registro', () => {
