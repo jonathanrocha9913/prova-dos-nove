@@ -827,8 +827,8 @@ dialog::backdrop{background:rgba(16,30,26,.46);backdrop-filter:blur(2px)}
               </ul>
             </div>
             <div class="prompt-note">
-              <strong>Formato ainda é proposta</strong>
-              O texto final do prompt será fechado no ticket “Formato e conteúdo do prompt de verificação”. Aqui ele serve para você reagir à ideia: o que entra, o que fica de fora e como a resposta volta.
+              <strong>Versão simplificada do modelo aprovado</strong>
+              O formato completo do prompt já foi aprovado no ticket “Formato e conteúdo do prompt de verificação”. O texto abaixo é uma versão reduzida, para você reagir à ideia: o que entra, o que fica de fora e como a resposta volta. A implementação deve seguir o modelo aprovado.
             </div>
           </aside>
         </div>
@@ -876,7 +876,7 @@ dialog::backdrop{background:rgba(16,30,26,.46);backdrop-filter:blur(2px)}
       <li><strong>Dados 100% fictícios.</strong> Os 10 estudos vêm do conjunto de teste do ticket “Conjunto fictício de estudos para testar”. Nenhum dado real de paciente, estudante ou participante foi usado.</li>
       <li><strong>Nada é enviado nem guardado.</strong> A planilha e as decisões desta sessão somem ao fechar ou recarregar a página. Não há login, servidor, banco local ou chave de API.</li>
       <li><strong>O coração é a síntese por tema com rastreabilidade.</strong> Cada achado volta ao estudo, à linha da planilha e ao trecho-fonte. A repetição é uma pista para conferência humana.</li>
-      <li><strong>O prompt é copiado, não enviado.</strong> O app monta o texto; você escolhe colar no ChatGPT ou no Claude. O formato final ainda será fechado em outro ticket.</li>
+      <li><strong>O prompt é copiado, não enviado.</strong> O app monta o texto; você escolhe colar no ChatGPT ou no Claude. O modelo completo já foi aprovado no ticket “Formato e conteúdo do prompt de verificação”; aqui ele aparece simplificado.</li>
     </ul>
     <div class="prompt-note" style="margin-bottom:16px"><strong>O que este protótipo não decide</strong> stack técnica, leitura real de Excel, detecção automática de repetição ou contradição, escrita automática e exportação para Word. Isso fica para a implementação ou para a v2.</div>
     <p class="about-links">Ticket deste artefato: <a href="https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/10" target="_blank" rel="noreferrer">Jornada e telas do protótipo (#10)</a><br>Mapa da descoberta: <a href="https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/1" target="_blank" rel="noreferrer">App de síntese para revisão sistemática (#1)</a></p>
@@ -1469,7 +1469,7 @@ const NOTES = {
     appears: [
       'O prompt inteiro, com os 10 achados codificados, trechos literais, avisos e o checklist A/B/C.',
       'Os botões de copiar e baixar, além dos cuidados antes de colar.',
-      'O aviso de que o formato ainda é uma proposta, dependente do ticket de prompt.'
+      'O aviso de que o texto é uma versão simplificada do modelo já aprovado no ticket de prompt.'
     ],
     acts: [
       'Revisa o texto, copia e cola no ChatGPT ou no Claude.',
@@ -1480,7 +1480,7 @@ const NOTES = {
       'O app não chama IA, não tem chave de API e não envia nada.',
       'O prompt e a resposta não são salvos; ao fechar a página, tudo some.',
       'O texto só sai do computador quando você escolhe colar no chat.',
-      'O formato final do prompt ainda será fechado no ticket “Formato e conteúdo do prompt de verificação”.'
+      'O modelo completo do prompt foi decidido fora do protótipo, no ticket “Formato e conteúdo do prompt de verificação”; o texto aqui é uma versão reduzida.'
     ]
   }
 };

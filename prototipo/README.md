@@ -25,6 +25,6 @@ O protótipo não envia nem guarda nada. O estado vive só na memória da págin
 ## Limites
 
 - Não é o app final e não lê planilhas reais. A planilha fictícia já vem carregada.
-- O formato final do prompt ainda será fechado no ticket “Formato e conteúdo do prompt de verificação” (#9).
+- O modelo completo do prompt já está aprovado no ticket “Formato e conteúdo do prompt de verificação” (#9); o texto do protótipo é uma versão simplificada dele.
 - Detecção automática de repetição/contradição, IA para temas, leitura de PDF e exportação para Word ficam para a implementação ou para a v2.
 - Este protótipo é um artefato de decisão, não código de produção. Ele não deve ser promovido diretamente para a branch principal.
