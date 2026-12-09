@@ -1090,3 +1090,125 @@ test('XLSX com 300 linhas importa rapidamente preservando ordem, códigos e núm
   assert.equal(estado.achados[299].codigo, 'A300');
   assert.equal(estado.achados[299].linha, 301);
 });
+
+test('formatarNumeroXlsx trata Standard como General e não converte códigos com letras comuns (como 0.00;-0.00;ND) em datas', () => {
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<numFmts count="2">` +
+    `<numFmt numFmtId="164" formatCode="Standard"/>` +
+    `<numFmt numFmtId="165" formatCode="0.00;-0.00;ND"/>` +
+    `</numFmts>` +
+    `<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>`;
+
+  const linhas = [
+    ['id_estudo', 'autor_ano', 'amostra', 'resultado', 'valor_p', 'medida_efeito'],
+    [
+      'STD-1',
+      'Almeida (2024)',
+      { xml: '<c r="{REF}" s="1"><v>240</v></c>' },
+      'Sem efeito (valor zero)',
+      { xml: '<c r="{REF}" s="1"><v>0.001</v></c>' },
+      { xml: '<c r="{REF}" s="2"><v>0</v></c>' }
+    ]
+  ];
+
+  const bytes = criarXlsxDeLinhas(linhas, { stylesXml });
+  const estado = Nucleo.importarXlsx(bytes);
+  assert.equal(estado.estudos[0].contexto.amostra, '240', 'Standard preserva inteiro sem virar data');
+  assert.equal(estado.achados[0].valorP, '0.001', 'Standard preserva decimal sem virar data');
+  assert.equal(estado.achados[0].medida, '0', '0.00;-0.00;ND não transforma 0 em data');
+});
+
+test('analisarXml ignora declarações xmlns e xmlns:* sem sobrescrever attrs.r nem perder células', () => {
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>` +
+    `<row r="1">` +
+    `<c r="A1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" t="inlineStr"><is><t>autor_ano</t></is></c>` +
+    `<c xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r="B1" t="inlineStr"><is><t>resultado</t></is></c>` +
+    `</row>` +
+    `<row r="2">` +
+    `<c r="A2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" t="inlineStr"><is><t>Barbosa (2023)</t></is></c>` +
+    `<c r="B2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" t="inlineStr"><is><t>Célula preservada com xmlns:r</t></is></c>` +
+    `</row></sheetData></worksheet>`;
+  const bytes = criarZip({
+    'xl/workbook.xml': `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Aba1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/worksheets/sheet1.xml': sheetXml
+  });
+  const estado = Nucleo.importarXlsx(bytes);
+  assert.equal(estado.resumo.achados, 1, 'nenhuma célula perdida por colisão com xmlns:r');
+  assert.equal(estado.achados[0].autorAno, 'Barbosa (2023)');
+  assert.equal(estado.achados[0].resultado, 'Célula preservada com xmlns:r');
+});
+
+test('porcentagens em XLSX alinham com o Excel para 0%, 0.0#% e 0.##%', () => {
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<numFmts count="2">` +
+    `<numFmt numFmtId="164" formatCode="0.0#%"/>` +
+    `<numFmt numFmtId="165" formatCode="0.##%"/>` +
+    `</numFmts>` +
+    `<cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="9"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>`;
+
+  const linhas = [
+    ['autor_ano', 'resultado', 'medida_efeito', 'ic95', 'valor_p'],
+    [
+      'Estudo P1 (2024)',
+      'Taxa inteira arredondada',
+      { xml: '<c r="{REF}" s="1"><v>0.226</v></c>' },
+      { xml: '<c r="{REF}" s="2"><v>0.12</v></c>' },
+      { xml: '<c r="{REF}" s="2"><v>0.1256</v></c>' }
+    ],
+    [
+      'Estudo P2 (2024)',
+      'Zeros opcionais',
+      { xml: '<c r="{REF}" s="2"><v>0.125</v></c>' },
+      { xml: '<c r="{REF}" s="3"><v>0.12</v></c>' },
+      { xml: '<c r="{REF}" s="3"><v>0.125</v></c>' }
+    ]
+  ];
+
+  const bytes = criarXlsxDeLinhas(linhas, { stylesXml });
+  const estado = Nucleo.importarXlsx(bytes);
+  assert.equal(estado.achados[0].medida, '23%', '0% arredonda 0.226 para 23%');
+  assert.equal(estado.achados[0].ic95, '12.0%', '0.0#% preserva o zero obrigatório em 0.12');
+  assert.equal(estado.achados[0].valorP, '12.56%', '0.0#% mantém a segunda casa quando não é zero');
+  assert.equal(estado.achados[1].medida, '12.5%', '0.0#% remove apenas o zero opcional');
+  assert.equal(estado.achados[1].ic95, '12%', '0.##% remove zeros opcionais e ponto');
+  assert.equal(estado.achados[1].valorP, '12.5%', '0.##% mantém casa significativa');
+});
+
+test('entidades &#13;&#10;, escapes minúsculos _x000d_, nomes de protótipo e CD truncado no ZIP são tratados corretamente', () => {
+  const shared = `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<si><t>autor_ano</t></si>` +
+    `<si><t>resultado</t></si>` +
+    `<si><t>Costa (2024)</t></si>` +
+    `<si><t xml:space="preserve">Linha A&#13;&#10;Linha B_x000d_\nLinha C_x000d_Linha D_x000a_Fim</t></si>` +
+    `</sst>`;
+  const sheet = `<?xml version="1.0" encoding="UTF-8"?><worksheet><sheetData>` +
+    `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>` +
+    `<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>` +
+    `</sheetData></worksheet>`;
+  const bytes = criarZip({
+    '__proto__': 'ignorar',
+    'toString': 'ignorar',
+    'xl/workbook.xml': `<workbook><sheets><sheet name="Aba1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/sharedStrings.xml': shared,
+    'xl/worksheets/sheet1.xml': sheet
+  });
+  const estado = Nucleo.importarXlsx(bytes);
+  assert.equal(estado.achados[0].resultado, 'Linha A\nLinha B\nLinha C\nLinha D\nFim',
+    '&#13;&#10; e _x000d_/_x000a_ minúsculos normalizados para \\n');
+
+  // Central Directory truncado (cdQtd maior do que cabe em cdTam) deve falhar com xlsx-invalido.
+  const corrompido = new Uint8Array(bytes);
+  const eocdOff = corrompido.length - 22;
+  corrompido[eocdOff + 10] = 99; // cdQtd inflado além do limite real do diretório central
+  assert.throws(
+    () => Nucleo.importarXlsx(corrompido),
+    (erro) => erro.tipo === 'xlsx-invalido',
+    'diretório central truncado gera erro xlsx-invalido'
+  );
+});
