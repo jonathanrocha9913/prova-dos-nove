@@ -1384,3 +1384,105 @@ test('entidades &#13;&#10;, escapes minúsculos _x000d_, nomes de protótipo e C
     'diretório central truncado gera erro xlsx-invalido'
   );
 });
+
+test('XLSX com _rels/.rels real do Microsoft Excel (core, extended e custom properties) e OOXML estrito importa normalmente', () => {
+  const matriz = csvParaMatriz(csvFicticio).map((linha, idx) => {
+    if (idx === 0) { return linha; }
+    return linha.map((val, col) => (col === 5 && /^\d+$/.test(val)
+      ? { xml: `<c r="{REF}" s="0"><v>${val}</v></c>` }
+      : val));
+  });
+  const relsExcelReal = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>` +
+    `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>` +
+    `<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>` +
+    `</Relationships>`;
+
+  const wbRelsComExtras = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rIdExt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="https://exemplo.invalido/estilos.xml" TargetMode="External"/>` +
+    `<Relationship Id="rIdTab" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>` +
+    `<Relationship Id="rIdTheme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>` +
+    `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+    `</Relationships>`;
+
+  const xlsxExcel = criarXlsxDeLinhas(matriz, {
+    entradasExtras: {
+      '_rels/.rels': relsExcelReal,
+      'xl/_rels/workbook.xml.rels': wbRelsComExtras,
+      'docProps/core.xml': `<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"/>`,
+      'docProps/app.xml': `<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>`,
+      'docProps/custom.xml': `<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"/>`,
+      'xl/tableStyles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>`,
+      'xl/theme/theme1.xml': `<?xml version="1.0" encoding="UTF-8"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>`
+    }
+  });
+
+  const estadoCsv = Nucleo.importarCsv(csvFicticio);
+  const estadoExcel = Nucleo.importarXlsx(xlsxExcel);
+  assert.deepEqual(estadoExcel, estadoCsv, 'XLSX com _rels/.rels real do Excel importa exatamente como o CSV');
+
+  // Também garante compatibilidade com OOXML estrito (purl.oclc.org/ooxml/...).
+  const relsStrict = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>` +
+    `<Relationship Id="rId3" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/extended-properties" Target="docProps/app.xml"/>` +
+    `<Relationship Id="rId4" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/custom-properties" Target="docProps/custom.xml"/>` +
+    `</Relationships>`;
+
+  const wbRelsStrict = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+    `<Relationship Id="rId2" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/sharedStrings" Target="sharedStrings.xml"/>` +
+    `<Relationship Id="rId3" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/styles" Target="styles.xml"/>` +
+    `</Relationships>`;
+
+  const xlsxStrict = criarXlsxDeLinhas(matriz, {
+    entradasExtras: {
+      '_rels/.rels': relsStrict,
+      'xl/_rels/workbook.xml.rels': wbRelsStrict,
+      'docProps/app.xml': `<?xml version="1.0" encoding="UTF-8"?><Properties><Application>Excel Strict</Application></Properties>`
+    }
+  });
+
+  const estadoStrict = Nucleo.importarXlsx(xlsxStrict);
+  assert.deepEqual(estadoStrict, estadoCsv, 'XLSX em formato OOXML estrito também importa normalmente');
+});
+
+test('seletor de arquivo em app/sintese.html permite selecionar .xls para acionar recusa educativa sem alterar a sessão', () => {
+  const mInput = html.match(/<input\b[^>]*id="arquivo"[^>]*>/i);
+  assert.ok(mInput, 'campo <input id="arquivo"> encontrado em app/sintese.html');
+  const mAccept = mInput[0].match(/accept="([^"]*)"/i);
+  assert.ok(mAccept, 'atributo accept presente no seletor de arquivo');
+  const tokens = mAccept[1].split(',').map(t => t.trim().toLowerCase());
+  assert.ok(tokens.includes('.csv'), 'accept inclui .csv');
+  assert.ok(tokens.includes('.xlsx'), 'accept inclui .xlsx');
+  assert.ok(tokens.includes('.xls'), 'accept inclui .xls para o usuário conseguir selecionar e ver o aviso');
+  assert.ok(tokens.includes('application/vnd.ms-excel'), 'accept inclui o tipo MIME do .xls antigo');
+
+  // Rótulo e orientações mantêm claro que só .csv e .xlsx são aceitos e que .xls é recusado com aviso.
+  assert.match(html, /<label for="arquivo">[^<]*\.csv ou \.xlsx[^<]*<\/label>/i,
+    'rótulo mantém claro que os formatos aceitos são .csv e .xlsx');
+  assert.match(html, /Arquivos antigos <code>\.xls<\/code>[^<]*recusados\s+com aviso/i,
+    'orientação informa que .xls é recusado com aviso');
+
+  // Simula o fluxo da interface ao selecionar um .xls (recusa imediata antes da leitura, preservando a sessão aberta).
+  const sessaoAberta = Nucleo.importarCsv(csvFicticio);
+  let pediuConfirmacao = false;
+  const res = Nucleo.substituirSessao(
+    sessaoAberta,
+    { bytes: new Uint8Array(0), nome: 'planilha-antiga.xls' },
+    () => { pediuConfirmacao = true; return true; }
+  );
+  assert.equal(pediuConfirmacao, false, 'não pede confirmação ao recusar .xls');
+  assert.equal(res.substituida, false, 'não inicia importação nem substitui a sessão');
+  assert.equal(res.erro.tipo, 'formato-xls', 'tipo de erro indica formato .xls antigo');
+  assert.ok(res.erro.mensagem.includes('.xlsx') && res.erro.mensagem.includes('.csv'),
+    'mensagem educativa orienta a salvar como .xlsx ou .csv');
+  assert.strictEqual(res.estado, sessaoAberta, 'sessão já aberta permanece intacta');
+});

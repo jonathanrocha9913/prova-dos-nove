@@ -181,12 +181,12 @@
         Formatos aceitos: <strong>.csv</strong> (separador <code>;</code> ou <code>,</code>, UTF-8 ou
         Windows-1252) e <strong>.xlsx</strong> (primeira aba, primeira linha como cabeçalho, usando o valor
         calculado/exibido das fórmulas; outras abas e macros não são usadas). Colunas obrigatórias:
-        <code>autor_ano</code> e <code>resultado</code>. Arquivos antigos <code>.xls</code> não são aceitos
-        — salve como <code>.xlsx</code> ou <code>.csv</code>.
+        <code>autor_ano</code> e <code>resultado</code>. Arquivos antigos <code>.xls</code> são recusados
+        com aviso — salve como <code>.xlsx</code> ou <code>.csv</code>.
       </p>
       <div class="campo">
         <label for="arquivo">Arquivo da planilha de extração (.csv ou .xlsx)</label>
-        <input type="file" id="arquivo" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <input type="file" id="arquivo" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
       </div>
       <p class="dica" id="dica-exemplo">
         Para testar: use o arquivo <code>dados/estudos-ficticios.csv</code> deste repositório (ou a mesma planilha salva em <code>.xlsx</code>).
@@ -1034,19 +1034,23 @@ var Nucleo = (function () {
     var zip = abrirZip(bytes);
 
     // 1. Localiza o workbook (padrão: xl/workbook.xml, ou apontado por _rels/.rels).
-    var caminhoWorkbook = 'xl/workbook.xml';
+    var caminhoWorkbook = null;
     var relsRaizXml = zip.lerTexto('_rels/.rels');
     if (relsRaizXml) {
       var relsRaizDoc = analisarXml(relsRaizXml);
       var relsRaiz = primeiroFilho(relsRaizDoc, 'Relationships');
       if (relsRaiz) {
         filhosElem(relsRaiz, 'Relationship').forEach(function (rel) {
-          var tipo = String(rel.attrs.Type || '');
-          if (tipo.indexOf('officeDocument') !== -1 && rel.attrs.Target) {
+          var tipo = String(rel.attrs.Type || '').trim();
+          var modo = String(rel.attrs.TargetMode || '').trim().toLowerCase();
+          if (!caminhoWorkbook && modo !== 'external' && /\/officeDocument$/i.test(tipo) && rel.attrs.Target) {
             caminhoWorkbook = resolverCaminhoZip('', rel.attrs.Target);
           }
         });
       }
+    }
+    if (!caminhoWorkbook) {
+      caminhoWorkbook = 'xl/workbook.xml';
     }
 
     var wbXml = zip.lerTexto(caminhoWorkbook);
@@ -1072,17 +1076,19 @@ var Nucleo = (function () {
       ? caminhoWorkbook.slice(caminhoWorkbook.lastIndexOf('/') + 1)
       : caminhoWorkbook;
     var caminhoWbRels = (dirWb ? dirWb + '/' : '') + '_rels/' + nomeWb + '.rels';
-    var mapaRels = {};
+    var mapaRels = Object.create(null);
     var wbRelsXml = zip.lerTexto(caminhoWbRels);
     if (wbRelsXml) {
       var wbRelsDoc = analisarXml(wbRelsXml);
       var wbRels = primeiroFilho(wbRelsDoc, 'Relationships');
       if (wbRels) {
         filhosElem(wbRels, 'Relationship').forEach(function (rel) {
+          var modo = String(rel.attrs.TargetMode || '').trim().toLowerCase();
+          if (modo === 'external') { return; }
           if (rel.attrs.Id && rel.attrs.Target) {
             mapaRels[rel.attrs.Id] = {
               alvo: resolverCaminhoZip(dirWb, rel.attrs.Target),
-              tipo: String(rel.attrs.Type || '')
+              tipo: String(rel.attrs.Type || '').trim()
             };
           }
         });
@@ -1102,7 +1108,7 @@ var Nucleo = (function () {
       var relInfo = rId ? mapaRels[rId] : null;
       if (relInfo) {
         // Ignora macrosheets/chartsheets/dialogsheets; pega a primeira aba de planilha.
-        if (/(macrosheet|chartsheet|dialogsheet)/i.test(relInfo.tipo)) { continue; }
+        if (relInfo.tipo && !/(?:^|\/)worksheet$/i.test(relInfo.tipo)) { continue; }
         caminhoPrimeiraAba = relInfo.alvo;
         break;
       }
@@ -1117,8 +1123,8 @@ var Nucleo = (function () {
     var caminhoEstilos = null;
     Object.keys(mapaRels).forEach(function (id) {
       var t = mapaRels[id].tipo;
-      if (!caminhoShared && /sharedStrings$/i.test(t)) { caminhoShared = mapaRels[id].alvo; }
-      if (!caminhoEstilos && /styles$/i.test(t)) { caminhoEstilos = mapaRels[id].alvo; }
+      if (!caminhoShared && /(?:^|\/)sharedStrings$/i.test(t)) { caminhoShared = mapaRels[id].alvo; }
+      if (!caminhoEstilos && /(?:^|\/)styles$/i.test(t)) { caminhoEstilos = mapaRels[id].alvo; }
     });
     var sharedXml = zip.lerTexto(caminhoShared || (dirWb ? dirWb + '/' : '') + 'sharedStrings.xml');
     if (sharedXml) {
