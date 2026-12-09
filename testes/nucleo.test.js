@@ -42,7 +42,7 @@ test('FIC-09 ganha aviso de sem trecho literal e FIC-10 vai para Sem tema', () =
   const fic10 = estado.achados.find(a => a.idEstudo === 'FIC-10');
   assert.equal(fic09.semTrechoLiteral, true, 'FIC-09 marcada como sem trecho literal');
   assert.equal(fic09.situacaoTrecho, 'resumo', 'FIC-09 classificada como resumo/paráfrase');
-  assert.equal(fic10.semTema, true, 'FIC-10 sem tema');
+  assert.equal(fic10.temaChaves.length, 0, 'FIC-10 sem tema');
   assert.equal(fic10.tema, '', 'FIC-10 com tema vazio');
   const avisos = estado.resumo.avisos.map(a => a.mensagem).join('\n');
   assert.match(avisos, /FIC-09.*sem trecho literal/, 'aviso de FIC-09 registrado');
@@ -252,7 +252,7 @@ test('obterEstudo devolve o estudo pela chave e null quando não existe', () => 
 test('o núcleo exporta só o que a interface e os testes usam', () => {
   ['decodificarBytes', 'importarCsv', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao',
     'criarTema', 'renomearTema', 'excluirTema', 'vincularAchado', 'desvincularAchado',
-    'temasDoAchado', 'contagens']
+    'temasDoAchado', 'avisosDoAchado', 'temasOrdenados', 'contagens']
     .forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
   ['COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv', 'buscarTema']
     .forEach(nome => assert.equal(Nucleo[nome], undefined, nome + ' não é API pública'));
@@ -296,7 +296,7 @@ test('criar tema novo aparece vazio e aceita achado de Sem tema', () => {
   vista = Nucleo.visao(estado);
   assert.equal(vista.grupos[0].contagemAchados, 0, 'Sem tema vazio — mas continua visível');
   assert.equal(vista.grupos.find(g => g.chave === chave).contagemAchados, 1, 'achado movido para o tema');
-  assert.equal(fic10.semTema, false, 'FIC-10 não está mais sem tema');
+  assert.equal(fic10.temaChaves.length, 1, 'FIC-10 não está mais sem tema');
   assert.equal(vista.total, 10, 'total geral não muda');
 });
 
@@ -324,8 +324,8 @@ test('excluir tema move achados para Sem tema sem apagar nada', () => {
   assert.ok(!estado.temas.some(t => t.chave === 'controle pressorico'), 'tema excluído da lista');
   const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
   const fic05 = estado.achados.find(a => a.idEstudo === 'FIC-05');
-  assert.equal(fic01.semTema, true, 'FIC-01 foi para Sem tema');
-  assert.equal(fic05.semTema, true, 'FIC-05 foi para Sem tema');
+  assert.equal(fic01.temaChaves.length, 0, 'FIC-01 foi para Sem tema');
+  assert.equal(fic05.temaChaves.length, 0, 'FIC-05 foi para Sem tema');
   assert.equal(estado.achados.length, antes, 'nenhum achado apagado');
   const vista = Nucleo.visao(estado);
   assert.equal(vista.total, 10, 'total continua 10');
@@ -376,6 +376,62 @@ test('contagens: estudo com dois achados no mesmo tema conta uma vez', () => {
   const semTema = Nucleo.contagens(comDois, null);
   assert.equal(semTema.achados, 0, 'Sem tema vazio');
   assert.equal(semTema.estudos, 0, 'Sem tema sem estudos');
+});
+
+test('aviso de Sem tema deriva do estado atual e não fica obsoleto', () => {
+  let estado = importar(csvFicticio);
+  const fic10 = estado.achados.find(a => a.idEstudo === 'FIC-10');
+  const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  const aviso = 'Tema vazio: achado em Sem tema.';
+  assert.ok(Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso presente em Sem tema');
+  assert.ok(!Nucleo.avisosDoAchado(fic01).includes(aviso), 'achado com tema não tem o aviso');
+
+  // Vincular: o aviso some na hora (história 19 — mover de Sem tema).
+  estado = Nucleo.vincularAchado(estado, fic10.codigo, 'qualidade de vida');
+  assert.ok(!Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso some ao vincular');
+
+  // Desvincular: o aviso volta, porque o estado mudou.
+  estado = Nucleo.desvincularAchado(estado, fic10.codigo, 'qualidade de vida');
+  assert.ok(Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso volta ao desvincular');
+
+  // Excluir o tema do achado também devolve o aviso.
+  estado = Nucleo.criarTema(estado, 'Tema Exclusão');
+  estado = Nucleo.vincularAchado(estado, fic10.codigo, 'tema exclusao');
+  estado = Nucleo.excluirTema(estado, 'tema exclusao');
+  assert.ok(Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso volta ao excluir o tema');
+});
+
+test('valor "Sem tema" vindo da planilha não cria grupo homônimo', () => {
+  const estado = importar('id_estudo;autor_ano;resultado;tema\n' +
+    'E1;Silva (2020);Resultado um;Sem tema\n' +
+    'E2;Souza (2021);Resultado dois;Tema X\n');
+  assert.equal(estado.temas.length, 1, 'só o tema normal da planilha é criado');
+  assert.ok(!estado.temas.some(t => t.nome === 'Sem tema'), 'nome reservado não vira tema');
+  const e1 = estado.achados.find(a => a.idEstudo === 'E1');
+  assert.equal(e1.temaChaves.length, 0, 'achado foi para Sem tema');
+  assert.ok(Nucleo.avisosDoAchado(e1).some(m => m.includes('nome reservado')),
+    'aviso explica o tratamento');
+  const vista = Nucleo.visao(estado);
+  assert.equal(vista.grupos.length, 2, 'Sem tema + Tema X, sem grupo duplicado');
+  assert.equal(vista.grupos[0].chave, 'sem-tema', 'Sem tema continua primeiro');
+  assert.equal(vista.grupos[0].contagemAchados, 1, 'achado conta em Sem tema');
+});
+
+test('temasOrdenados devolve os temas em ordem alfabética pt-BR', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.criarTema(estado, 'aferição domiciliar');
+  const nomes = Nucleo.temasOrdenados(estado).map(t => t.nome);
+  const esperado = [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  assert.deepEqual(nomes, esperado, 'mesma ordem usada na visão e na tela de Temas');
+  // Ordem pt-BR ignora maiúscula: "Adesão" < "aferição" < "Autogestão".
+  assert.ok(nomes.indexOf('Adesão medicamentosa') < nomes.indexOf('aferição domiciliar'),
+    'aferição vem depois de Adesão');
+  assert.ok(nomes.indexOf('aferição domiciliar') < nomes.indexOf('Autogestão e aceitação'),
+    'aferição vem antes de Autogestão');
+  // A visão usa a mesma fonte de ordenação.
+  const vista = Nucleo.visao(estado);
+  const nomesGrupos = vista.grupos.slice(1).map(g => g.nome);
+  assert.deepEqual(nomesGrupos, nomes, 'grupos da visão na mesma ordem');
 });
 
 

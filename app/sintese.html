@@ -391,6 +391,10 @@ var Nucleo = (function () {
       else { situacaoTrecho = 'literal'; }
 
       var tema = celula('tema').trim();
+      // "Sem tema" é nome reservado: valor vindo da planilha com esse texto é
+      // tratado como ausência de tema, para não criar grupo homônimo ambíguo.
+      var temaReservado = tema !== '' && nomeEhReservado(tema);
+      if (temaReservado) { tema = ''; }
       var semTema = tema === '';
 
       var codigo = 'A' + String(achados.length + 1);
@@ -405,7 +409,6 @@ var Nucleo = (function () {
         desfecho: celula('desfecho').trim(),
         tema: tema,
         temaChaves: [],
-        semTema: semTema,
         direcao: direcaoValida ? direcaoBruta : 'não informado',
         direcaoInformada: direcaoValida,
         resultado: resultadoOriginal,
@@ -434,8 +437,11 @@ var Nucleo = (function () {
       }
 
       if (semTema) {
-        achado.avisos.push('Tema vazio: achado em Sem tema.');
-        registrarAviso(linha, 'tema', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): tema vazio — achado em Sem tema.');
+        if (temaReservado) {
+          achado.avisos.push('A coluna “tema” traz o nome reservado “Sem tema”: achado tratado como Sem tema.');
+        }
+        registrarAviso(linha, 'tema', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): ' +
+          (temaReservado ? 'tema com o nome reservado “Sem tema” — achado em Sem tema.' : 'tema vazio — achado em Sem tema.'));
       }
       if (achado.semTrechoLiteral) {
         var situacaoTxt = situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
@@ -552,7 +558,7 @@ var Nucleo = (function () {
     var algumAtivo = filtros.semTrechoLiteral || filtros.semTema || filtros.resultadoNulo;
     if (!algumAtivo) { return true; }
     if (filtros.semTrechoLiteral && achado.semTrechoLiteral) { return true; }
-    if (filtros.semTema && achado.semTema) { return true; }
+    if (filtros.semTema && achado.temaChaves.length === 0) { return true; }
     if (filtros.resultadoNulo && achado.resultadoNulo) { return true; }
     return false;
   }
@@ -650,10 +656,7 @@ var Nucleo = (function () {
     // Excluir desvincula: os achados vão para Sem tema, nada é apagado.
     estado.achados.forEach(function (a) {
       var i = a.temaChaves.indexOf(chave);
-      if (i !== -1) {
-        a.temaChaves.splice(i, 1);
-        a.semTema = a.temaChaves.length === 0;
-      }
+      if (i !== -1) { a.temaChaves.splice(i, 1); }
     });
     return estado;
   }
@@ -663,14 +666,8 @@ var Nucleo = (function () {
     var achado = achadoPorCodigo(estado.achados, codigo);
     if (!achado) { return estado; }
     var i = achado.temaChaves.indexOf(chaveTema);
-    if (ligar && i === -1) {
-      achado.temaChaves.push(chaveTema);
-      achado.semTema = false;
-    }
-    if (!ligar && i !== -1) {
-      achado.temaChaves.splice(i, 1);
-      achado.semTema = achado.temaChaves.length === 0;
-    }
+    if (ligar && i === -1) { achado.temaChaves.push(chaveTema); }
+    if (!ligar && i !== -1) { achado.temaChaves.splice(i, 1); }
     return estado;
   }
 
@@ -687,6 +684,25 @@ var Nucleo = (function () {
     return achado.temaChaves.map(function (chave) {
       var tema = buscarTema(estado, chave);
       return tema ? tema.nome : chave;
+    });
+  }
+
+  // Avisos exibidos de um achado: os registrados na importação mais o aviso
+  // de "Sem tema", derivado do estado atual (some ao vincular, volta ao
+  // desvincular) — nunca fica obsoleto.
+  function avisosDoAchado(achado) {
+    var lista = achado.avisos.slice();
+    if (achado.temaChaves.length === 0) {
+      lista.push('Tema vazio: achado em Sem tema.');
+    }
+    return lista;
+  }
+
+  // Temas da sessão em ordem alfabética (pt-BR), usada pela visão e pela
+  // tela de Temas — uma única fonte de ordenação.
+  function temasOrdenados(estado) {
+    return estado.temas.slice().sort(function (a, b) {
+      return a.nome.localeCompare(b.nome, 'pt-BR');
     });
   }
 
@@ -725,10 +741,7 @@ var Nucleo = (function () {
     }
 
     var grupos = [montarGrupo('sem-tema', 'Sem tema', function (a) { return a.temaChaves.length === 0; })];
-    var temasOrdenados = estado.temas.slice().sort(function (a, b) {
-      return a.nome.localeCompare(b.nome, 'pt-BR');
-    });
-    temasOrdenados.forEach(function (tema) {
+    temasOrdenados(estado).forEach(function (tema) {
       grupos.push(montarGrupo(tema.chave, tema.nome, function (a) {
         return a.temaChaves.indexOf(tema.chave) !== -1;
       }));
@@ -756,6 +769,8 @@ var Nucleo = (function () {
     vincularAchado: vincularAchado,
     desvincularAchado: desvincularAchado,
     temasDoAchado: temasDoAchado,
+    avisosDoAchado: avisosDoAchado,
+    temasOrdenados: temasOrdenados,
     contagens: contagens
   };
 })();
@@ -953,9 +968,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
         'Nenhum tema ainda. Os temas da planilha entram sozinhos na importação.'));
     }
 
-    estado.temas.slice().sort(function (a, b) {
-      return a.nome.localeCompare(b.nome, 'pt-BR');
-    }).forEach(function (tema) {
+    Nucleo.temasOrdenados(estado).forEach(function (tema) {
       var cont = Nucleo.contagens(estado, tema.chave);
       var item = el('div', 'item-tema');
       item.setAttribute('data-chave', tema.chave);
@@ -1185,9 +1198,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     if (a.semTrechoLiteral) { tags.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
     b.appendChild(tags);
 
-    if (a.avisos.length > 0) {
+    var avisosExibidos = Nucleo.avisosDoAchado(a);
+    if (avisosExibidos.length > 0) {
       var avisosCartao = el('span', 'avisos-cartao');
-      a.avisos.forEach(function (m) { avisosCartao.appendChild(el('span', 'item-aviso', m)); });
+      avisosExibidos.forEach(function (m) { avisosCartao.appendChild(el('span', 'item-aviso', m)); });
       b.appendChild(avisosCartao);
     }
 
@@ -1283,9 +1297,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }
     bloco.appendChild(vinculos);
 
-    if (a.avisos.length > 0) {
+    var avisosExibidos = Nucleo.avisosDoAchado(a);
+    if (avisosExibidos.length > 0) {
       var avisos = el('ul', 'avisos');
-      a.avisos.forEach(function (m) { avisos.appendChild(el('li', null, m)); });
+      avisosExibidos.forEach(function (m) { avisos.appendChild(el('li', null, m)); });
       bloco.appendChild(avisos);
     }
 
