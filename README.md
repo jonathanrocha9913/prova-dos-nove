@@ -6,8 +6,9 @@ Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de sof
 
 Aplicativo local de apoio à síntese de uma revisão sistemática: lê a planilha de
 extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
-origem de cada um (estudo, linha e trecho) e prepara o terreno para agrupar por
-tema e gerar o prompt de verificação.
+origem de cada um (estudo, linha e trecho), agrupa os achados por tema (criar,
+renomear, excluir e vincular sem perder achados) e prepara o terreno para a
+matriz e o prompt de verificação.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
 
 ### Como abrir o app
@@ -80,6 +81,11 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
 - grupos por tema com contagens; **Sem tema** sempre primeiro; filtros por aviso
   (sem trecho literal, sem tema, resultado nulo) que não escondem achados quando
   desligados;
+- temas da sessão (Issue #17): temas da planilha entram sozinhos na importação;
+  criar, renomear (nome único, sem diferenciar maiúsculas/acentos) e excluir
+  (move para Sem tema, nunca apaga achado); vínculo de um achado a dois temas
+  com o mesmo código, sem duplicar; **Sem tema** visível mesmo vazio; contagens
+  por tema e totais gerais distintos (um achado em dois temas conta uma vez);
 - privacidade e operação offline: o app não usa rede, URLs externas,
   armazenamento, `innerHTML` nem `eval`; célula com `<script>` fica como texto;
   leitura de `.xlsx` executa sem `fetch`/rede.
@@ -98,6 +104,10 @@ mesmo quando há campos multilinha.
   orientando salvar como `.xlsx` ou `.csv`, sem iniciar a importação;
 - abrir a ficha de um achado e conferir a cadeia de rastreabilidade;
 - testar os filtros na tela "Visão geral";
+- na tela "Temas": criar um tema, renomear, excluir (confirmar que os achados
+  vão para Sem tema) e verificar as contagens;
+- na ficha de um achado: marcar dois temas ao mesmo tempo e conferir que o
+  código não muda e o achado não duplica;
 - testar em tela estreita (390 px) e navegação por teclado;
 - colar o prompt gerado (fatia 07) no ChatGPT/Claude e conferir as checagens.
 

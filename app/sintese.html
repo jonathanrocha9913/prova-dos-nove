@@ -110,6 +110,33 @@
   .cadeia .passo { display: block; padding: .1rem 0; }
   .fechar { margin-top: .5rem; font: inherit; padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--linha); background: #fff; cursor: pointer; }
   .sem-resultado { color: var(--suave); font-style: italic; font-size: .9rem; }
+  .item-tema {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+    padding: .5rem 0; border-bottom: 1px solid var(--linha);
+  }
+  .item-tema:last-child { border-bottom: none; }
+  .item-tema .nome-tema { font-weight: 600; }
+  .item-tema .contagem-tema { color: var(--suave); font-size: .9rem; }
+  .acoes-tema { margin-left: auto; display: inline-flex; gap: .4rem; }
+  button.mini {
+    font: inherit; font-size: .85rem; padding: .2rem .6rem; border-radius: 6px;
+    border: 1px solid var(--linha); background: #fff; cursor: pointer;
+  }
+  button.mini:hover { border-color: var(--destaque); }
+  .acoes-tema input[type="text"] {
+    font: inherit; font-size: .9rem; padding: .25rem .5rem;
+    border: 1px solid var(--linha); border-radius: 6px; max-width: 14rem;
+  }
+  .vinculos {
+    border: 1px solid var(--linha); border-radius: 6px;
+    padding: .5rem .8rem; margin: .6rem 0;
+  }
+  .vinculos legend { font-weight: 600; font-size: .9rem; padding: 0 .3rem; }
+  .vinculos label {
+    display: inline-flex; align-items: center; gap: .35rem;
+    font-size: .92rem; margin: .2rem .6rem .2rem 0;
+  }
+  .vinculos p.dica { margin: .4rem 0 0 0; }
   :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
   @media (max-width: 480px) {
     .ficha dl { grid-template-columns: 1fr; }
@@ -175,11 +202,7 @@
 
   <section class="tela" id="tela-temas" aria-labelledby="tit-temas" hidden>
     <h2 tabindex="-1" id="tit-temas">Temas</h2>
-    <div class="vazio">
-      <b>Tela ainda vazia.</b><br>
-      Agrupar, criar, renomear e excluir temas sem perder achados será implementado na fatia
-      “04 — Temas”.
-    </div>
+    <div id="conteudo-temas"></div>
   </section>
 
   <section class="tela" id="tela-matriz" aria-labelledby="tit-matriz" hidden>
@@ -1256,6 +1279,8 @@ var Nucleo = (function () {
     var achados = [];
     var estudos = [];
     var estudosPorChave = {};
+    var temas = [];
+    var temasPorChave = {};
     var linhasVazias = 0;
 
     function registrarAviso(linha, campo, mensagem) {
@@ -1313,6 +1338,10 @@ var Nucleo = (function () {
       else { situacaoTrecho = 'literal'; }
 
       var tema = celula('tema').trim();
+      // "Sem tema" é nome reservado: valor vindo da planilha com esse texto é
+      // tratado como ausência de tema, para não criar grupo homônimo ambíguo.
+      var temaReservado = tema !== '' && nomeEhReservado(tema);
+      if (temaReservado) { tema = ''; }
       var semTema = tema === '';
 
       var codigo = 'A' + String(achados.length + 1);
@@ -1326,7 +1355,7 @@ var Nucleo = (function () {
         idEstudo: idEstudo,
         desfecho: celula('desfecho').trim(),
         tema: tema,
-        semTema: semTema,
+        temaChaves: [],
         direcao: direcaoValida ? direcaoBruta : 'não informado',
         direcaoInformada: direcaoValida,
         resultado: resultadoOriginal,
@@ -1342,9 +1371,24 @@ var Nucleo = (function () {
         avisos: []
       };
 
+      // Tema vindo da planilha vira tema da sessão automaticamente (nome único,
+      // sem diferenciar maiúsculas/acentos); o achado fica vinculado a ele.
+      if (!semTema) {
+        var chaveTema = normalizarTexto(tema);
+        if (!temasPorChave[chaveTema]) {
+          var temaDaSessao = { chave: chaveTema, nome: tema };
+          temasPorChave[chaveTema] = temaDaSessao;
+          temas.push(temaDaSessao);
+        }
+        achado.temaChaves.push(chaveTema);
+      }
+
       if (semTema) {
-        achado.avisos.push('Tema vazio: achado em Sem tema.');
-        registrarAviso(linha, 'tema', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): tema vazio — achado em Sem tema.');
+        if (temaReservado) {
+          achado.avisos.push('A coluna “tema” traz o nome reservado “Sem tema”: achado tratado como Sem tema.');
+        }
+        registrarAviso(linha, 'tema', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): ' +
+          (temaReservado ? 'tema com o nome reservado “Sem tema” — achado em Sem tema.' : 'tema vazio — achado em Sem tema.'));
       }
       if (achado.semTrechoLiteral) {
         var situacaoTxt = situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
@@ -1434,6 +1478,7 @@ var Nucleo = (function () {
     return {
       achados: achados,
       estudos: estudos,
+      temas: temas,
       filtros: criarFiltros(),
       resumo: {
         registros: linhas.length,
@@ -1561,7 +1606,7 @@ var Nucleo = (function () {
     var algumAtivo = filtros.semTrechoLiteral || filtros.semTema || filtros.resultadoNulo;
     if (!algumAtivo) { return true; }
     if (filtros.semTrechoLiteral && achado.semTrechoLiteral) { return true; }
-    if (filtros.semTema && achado.semTema) { return true; }
+    if (filtros.semTema && achado.temaChaves.length === 0) { return true; }
     if (filtros.resultadoNulo && achado.resultadoNulo) { return true; }
     return false;
   }
@@ -1582,6 +1627,7 @@ var Nucleo = (function () {
     return {
       achados: estado.achados,
       estudos: estado.estudos,
+      temas: estado.temas,
       resumo: estado.resumo,
       filtros: criarFiltros({
         semTrechoLiteral: ajustes && 'semTrechoLiteral' in ajustes ? ajustes.semTrechoLiteral : atuais.semTrechoLiteral,
@@ -1603,19 +1649,131 @@ var Nucleo = (function () {
     return situacao === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
   }
 
-  // Estado visível: grupos (Sem tema sempre primeiro) com contagens de achados
-  // e de estudos distintos, já aplicando os filtros da sessão.
+  // --- Temas da sessão ------------------------------------------------------
+  // Lista plana, nome único (sem diferenciar maiúsculas/acentos). Excluir um
+  // tema só desvincula: nenhum achado é apagado. As operações devolvem o mesmo
+  // estado (mutado) para a interface re-renderizar em seguida.
+
+  function nomeEhReservado(nome) {
+    return normalizarTexto(nome) === 'sem tema';
+  }
+
+  function buscarTema(estado, chave) {
+    for (var i = 0; i < estado.temas.length; i++) {
+      if (estado.temas[i].chave === chave) { return estado.temas[i]; }
+    }
+    return null;
+  }
+
+  function temaExiste(estado, chave) {
+    return buscarTema(estado, chave) !== null;
+  }
+
+  function criarTema(estado, nome) {
+    var nomeTrim = String(nome == null ? '' : nome).trim();
+    var chave = normalizarTexto(nomeTrim);
+    if (nomeTrim === '' || chave === '' || nomeEhReservado(nomeTrim)) { return estado; }
+    if (temaExiste(estado, chave)) { return estado; }
+    estado.temas.push({ chave: chave, nome: nomeTrim });
+    return estado;
+  }
+
+  function renomearTema(estado, chave, novoNome) {
+    var nomeTrim = String(novoNome == null ? '' : novoNome).trim();
+    var novaChave = normalizarTexto(nomeTrim);
+    if (nomeTrim === '' || novaChave === '' || nomeEhReservado(nomeTrim)) { return estado; }
+    var tema = buscarTema(estado, chave);
+    if (!tema) { return estado; }
+    // Nome já usado por outro tema: recusa para manter a unicidade.
+    if (novaChave !== chave && temaExiste(estado, novaChave)) { return estado; }
+    if (novaChave !== chave) {
+      estado.achados.forEach(function (a) {
+        var i = a.temaChaves.indexOf(chave);
+        if (i !== -1) { a.temaChaves[i] = novaChave; }
+      });
+    }
+    tema.chave = novaChave;
+    tema.nome = nomeTrim;
+    return estado;
+  }
+
+  function excluirTema(estado, chave) {
+    var antes = estado.temas.length;
+    estado.temas = estado.temas.filter(function (t) { return t.chave !== chave; });
+    if (estado.temas.length === antes) { return estado; }
+    // Excluir desvincula: os achados vão para Sem tema, nada é apagado.
+    estado.achados.forEach(function (a) {
+      var i = a.temaChaves.indexOf(chave);
+      if (i !== -1) { a.temaChaves.splice(i, 1); }
+    });
+    return estado;
+  }
+
+  function alterarVinculo(estado, codigo, chaveTema, ligar) {
+    if (!temaExiste(estado, chaveTema)) { return estado; }
+    var achado = achadoPorCodigo(estado.achados, codigo);
+    if (!achado) { return estado; }
+    var i = achado.temaChaves.indexOf(chaveTema);
+    if (ligar && i === -1) { achado.temaChaves.push(chaveTema); }
+    if (!ligar && i !== -1) { achado.temaChaves.splice(i, 1); }
+    return estado;
+  }
+
+  function vincularAchado(estado, codigo, chaveTema) {
+    return alterarVinculo(estado, codigo, chaveTema, true);
+  }
+
+  function desvincularAchado(estado, codigo, chaveTema) {
+    return alterarVinculo(estado, codigo, chaveTema, false);
+  }
+
+  // Nomes de exibição dos temas de um achado, na ordem da sessão.
+  function temasDoAchado(estado, achado) {
+    return achado.temaChaves.map(function (chave) {
+      var tema = buscarTema(estado, chave);
+      return tema ? tema.nome : chave;
+    });
+  }
+
+  // Avisos exibidos de um achado: os registrados na importação mais o aviso
+  // de "Sem tema", derivado do estado atual (some ao vincular, volta ao
+  // desvincular) — nunca fica obsoleto.
+  function avisosDoAchado(achado) {
+    var lista = achado.avisos.slice();
+    if (achado.temaChaves.length === 0) {
+      lista.push('Tema vazio: achado em Sem tema.');
+    }
+    return lista;
+  }
+
+  // Temas da sessão em ordem alfabética (pt-BR), usada pela visão e pela
+  // tela de Temas — uma única fonte de ordenação.
+  function temasOrdenados(estado) {
+    return estado.temas.slice().sort(function (a, b) {
+      return a.nome.localeCompare(b.nome, 'pt-BR');
+    });
+  }
+
+  // Contagens da sessão (sem filtros): achados e estudos distintos.
+  // chaveTema null = Sem tema.
+  function contagens(estado, chaveTema) {
+    var doGrupo = estado.achados.filter(function (a) {
+      return chaveTema == null ? a.temaChaves.length === 0
+        : a.temaChaves.indexOf(chaveTema) !== -1;
+    });
+    var estudos = {};
+    doGrupo.forEach(function (a) { estudos[a.estudoChave] = true; });
+    return { achados: doGrupo.length, estudos: Object.keys(estudos).length };
+  }
+
+  // Estado visível: grupos (Sem tema sempre primeiro, mesmo vazio; temas da
+  // sessão em ordem alfabética) com contagens de achados e de estudos
+  // distintos, já aplicando os filtros da sessão. Totais gerais são distintos:
+  // um achado em dois temas conta uma vez no total.
   function visao(estado) {
     var visiveis = estado.achados.filter(function (a) { return passaFiltros(a, estado.filtros); });
     var estudosVisiveis = {};
     visiveis.forEach(function (a) { estudosVisiveis[a.estudoChave] = true; });
-    var temas = {};
-    estado.achados.forEach(function (a) {
-      if (!a.semTema) { temas[a.tema] = true; }
-    });
-    var nomesTemas = Object.keys(temas).sort(function (a, b) {
-      return a.localeCompare(b, 'pt-BR');
-    });
 
     function montarGrupo(chave, nome, teste) {
       var doGrupo = visiveis.filter(teste);
@@ -1630,9 +1788,11 @@ var Nucleo = (function () {
       };
     }
 
-    var grupos = [montarGrupo('sem-tema', 'Sem tema', function (a) { return a.semTema; })];
-    nomesTemas.forEach(function (tema) {
-      grupos.push(montarGrupo('tema:' + tema, tema, function (a) { return a.tema === tema; }));
+    var grupos = [montarGrupo('sem-tema', 'Sem tema', function (a) { return a.temaChaves.length === 0; })];
+    temasOrdenados(estado).forEach(function (tema) {
+      grupos.push(montarGrupo(tema.chave, tema.nome, function (a) {
+        return a.temaChaves.indexOf(tema.chave) !== -1;
+      }));
     });
 
     return {
@@ -1653,7 +1813,16 @@ var Nucleo = (function () {
     aplicarFiltros: aplicarFiltros,
     visao: visao,
     obterEstudo: obterEstudo,
-    descreverSituacao: descreverSituacao
+    descreverSituacao: descreverSituacao,
+    criarTema: criarTema,
+    renomearTema: renomearTema,
+    excluirTema: excluirTema,
+    vincularAchado: vincularAchado,
+    desvincularAchado: desvincularAchado,
+    temasDoAchado: temasDoAchado,
+    avisosDoAchado: avisosDoAchado,
+    temasOrdenados: temasOrdenados,
+    contagens: contagens
   };
 })();
 if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; }
@@ -1684,6 +1853,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     });
     var titulo = secoes[nome].querySelector('h2');
     if (titulo) { titulo.focus(); }
+    if (nome === 'temas') { renderTemas(); }
   }
   botoesTela.forEach(function (b) {
     b.addEventListener('click', function () { mostrarTela(b.getAttribute('data-tela')); });
@@ -1772,6 +1942,232 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     caixa.appendChild(painel);
   }
 
+  // Tela 3 — Temas: criar, renomear e excluir; excluir move achados para
+  // Sem tema e nunca apaga. Vincular/desvincular achados é feito na ficha.
+  // Renomear e excluir usam edição inline na própria linha (sem janelas de
+  // diálogo, que podem ser bloqueadas por navegadores/visualizadores).
+  var avisoTemas = '';
+  var editandoTema = null;   // chave do tema com campo de nome aberto
+  var excluindoTema = null;  // chave do tema aguardando confirmação na linha
+
+  // Devolve o foco para o botão da ação (ou para o campo) da linha do tema.
+  function focarAcao(chaveTema, acao) {
+    var itens = document.querySelectorAll('.item-tema');
+    for (var i = 0; i < itens.length; i++) {
+      if (itens[i].getAttribute('data-chave') !== chaveTema) { continue; }
+      var botoes = itens[i].querySelectorAll('button');
+      for (var j = 0; j < botoes.length; j++) {
+        if (botoes[j].getAttribute('data-acao') === acao) { botoes[j].focus(); return; }
+      }
+      var campos = itens[i].querySelectorAll('input');
+      if (campos.length > 0) { campos[0].focus(); return; }
+    }
+  }
+
+  function renderTemas() {
+    var caixa = document.getElementById('conteudo-temas');
+    if (!caixa) { return; }
+    caixa.textContent = '';
+    if (!estado) {
+      var vazio = el('div', 'vazio');
+      vazio.appendChild(el('b', null, 'Nenhuma planilha importada.'));
+      vazio.appendChild(document.createElement('br'));
+      vazio.appendChild(document.createTextNode(
+        'Volte para a tela “1. Importar planilha” e escolha um arquivo .csv ou .xlsx.'));
+      caixa.appendChild(vazio);
+      return;
+    }
+
+    // Criar tema
+    var painelCriar = el('div', 'painel');
+    painelCriar.appendChild(el('h3', null, 'Criar tema'));
+    var campo = el('div', 'campo');
+    var label = el('label', null, 'Nome do tema novo');
+    label.setAttribute('for', 'novo-tema');
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'novo-tema';
+    input.placeholder = 'Ex.: Adesão ao tratamento';
+    campo.appendChild(label);
+    campo.appendChild(input);
+    painelCriar.appendChild(campo);
+    var botaoCriar = el('button', 'fechar', 'Criar tema');
+    botaoCriar.type = 'button';
+    botaoCriar.addEventListener('click', function () {
+      var nome = input.value.trim();
+      if (nome === '') {
+        avisoTemas = 'Digite um nome para o tema.';
+        renderTemas();
+        return;
+      }
+      var antes = estado.temas.length;
+      estado = Nucleo.criarTema(estado, nome);
+      if (estado.temas.length === antes) {
+        avisoTemas = 'Não foi possível criar: o nome “' + nome + '” já existe, é vazio ou é reservado a Sem tema.';
+      } else {
+        avisoTemas = 'Tema “' + nome + '” criado. Ele já aparece nos cartões e nas contagens.';
+      }
+      renderTemas();
+      renderVisao();
+      var novoCampo = document.getElementById('novo-tema');
+      if (novoCampo) { novoCampo.focus(); }
+    });
+    painelCriar.appendChild(botaoCriar);
+    if (avisoTemas) {
+      var recado = el('p', 'dica', avisoTemas);
+      recado.setAttribute('role', 'status');
+      painelCriar.appendChild(recado);
+    }
+    caixa.appendChild(painelCriar);
+
+    // Lista de temas da sessão
+    var painelLista = el('div', 'painel');
+    painelLista.appendChild(el('h3', null, 'Temas da sessão (' + estado.temas.length + ')'));
+
+    var contSemTema = Nucleo.contagens(estado, null);
+    var linhaSem = el('div', 'item-tema');
+    linhaSem.appendChild(el('span', 'nome-tema', 'Sem tema'));
+    linhaSem.appendChild(el('span', 'contagem-tema',
+      contSemTema.achados + ' achado(s), ' + contSemTema.estudos + ' estudo(s)'));
+    linhaSem.appendChild(el('span', 'dica', ' — sempre visível; não pode ser excluído.'));
+    painelLista.appendChild(linhaSem);
+
+    if (estado.temas.length === 0) {
+      painelLista.appendChild(el('p', 'sem-resultado',
+        'Nenhum tema ainda. Os temas da planilha entram sozinhos na importação.'));
+    }
+
+    Nucleo.temasOrdenados(estado).forEach(function (tema) {
+      var cont = Nucleo.contagens(estado, tema.chave);
+      var item = el('div', 'item-tema');
+      item.setAttribute('data-chave', tema.chave);
+      item.appendChild(el('span', 'nome-tema', tema.nome));
+      item.appendChild(el('span', 'contagem-tema',
+        cont.achados + ' achado(s), ' + cont.estudos + ' estudo(s)'));
+
+      var acoes = el('span', 'acoes-tema');
+
+      if (editandoTema === tema.chave) {
+        // Linha em edição: campo de nome + Salvar/Cancelar (sem janelinha).
+        var inputNome = document.createElement('input');
+        inputNome.type = 'text';
+        inputNome.value = tema.nome;
+        inputNome.setAttribute('aria-label', 'Novo nome do tema ' + tema.nome);
+        function salvarNome() {
+          var nomeNovo = inputNome.value.trim();
+          if (nomeNovo === '') {
+            avisoTemas = 'Digite um nome para o tema.';
+            renderTemas();
+            focarAcao(tema.chave, 'renomear');
+            return;
+          }
+          if (nomeNovo === tema.nome) {
+            avisoTemas = 'Nome não mudou.';
+            editandoTema = null;
+            renderTemas();
+            renderVisao();
+            focarAcao(tema.chave, 'renomear');
+            return;
+          }
+          var chaveAntes = tema.chave;
+          var nomeAntes = tema.nome;
+          estado = Nucleo.renomearTema(estado, tema.chave, nomeNovo);
+          if (tema.chave === chaveAntes && tema.nome === nomeAntes) {
+            avisoTemas = 'Não foi possível renomear: o nome “' + nomeNovo +
+              '” já existe ou é reservado a Sem tema.';
+            renderTemas();
+            focarAcao(tema.chave, 'renomear');
+            return;
+          }
+          avisoTemas = 'Tema renomeado para “' + tema.nome + '”.';
+          editandoTema = null;
+          renderTemas();
+          renderVisao();
+          focarAcao(tema.chave, 'renomear');
+        }
+        inputNome.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); salvarNome(); }
+          if (ev.key === 'Escape') {
+            editandoTema = null; avisoTemas = ''; renderTemas();
+            focarAcao(tema.chave, 'renomear');
+          }
+        });
+        var bSalvar = el('button', 'mini', 'Salvar');
+        bSalvar.type = 'button';
+        bSalvar.setAttribute('data-acao', 'salvar');
+        bSalvar.addEventListener('click', salvarNome);
+        var bCancelar = el('button', 'mini', 'Cancelar');
+        bCancelar.type = 'button';
+        bCancelar.setAttribute('data-acao', 'cancelar');
+        bCancelar.addEventListener('click', function () {
+          editandoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'renomear');
+        });
+        acoes.appendChild(inputNome);
+        acoes.appendChild(bSalvar);
+        acoes.appendChild(bCancelar);
+      } else if (excluindoTema === tema.chave) {
+        // Confirmação da exclusão na própria linha (sem janelinha).
+        acoes.appendChild(el('span', 'dica', 'Excluir? Os achados vão para Sem tema.'));
+        var bSim = el('button', 'mini', 'Sim, excluir');
+        bSim.type = 'button';
+        bSim.setAttribute('data-acao', 'sim-excluir');
+        bSim.addEventListener('click', function () {
+          estado = Nucleo.excluirTema(estado, tema.chave);
+          avisoTemas = 'Tema “' + tema.nome + '” excluído. Os achados foram para Sem tema.';
+          excluindoTema = null;
+          renderTemas();
+          renderVisao();
+        });
+        var bNao = el('button', 'mini', 'Cancelar');
+        bNao.type = 'button';
+        bNao.setAttribute('data-acao', 'nao-excluir');
+        bNao.addEventListener('click', function () {
+          excluindoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'excluir');
+        });
+        acoes.appendChild(bSim);
+        acoes.appendChild(bNao);
+      } else {
+        var bRenomear = el('button', 'mini', 'Renomear');
+        bRenomear.type = 'button';
+        bRenomear.setAttribute('data-acao', 'renomear');
+        bRenomear.addEventListener('click', function () {
+          editandoTema = tema.chave;
+          excluindoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'renomear');
+        });
+        acoes.appendChild(bRenomear);
+
+        var bExcluir = el('button', 'mini', 'Excluir');
+        bExcluir.type = 'button';
+        bExcluir.setAttribute('data-acao', 'excluir');
+        bExcluir.addEventListener('click', function () {
+          excluindoTema = tema.chave;
+          editandoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'excluir');
+        });
+        acoes.appendChild(bExcluir);
+      }
+
+      item.appendChild(acoes);
+      painelLista.appendChild(item);
+    });
+    caixa.appendChild(painelLista);
+
+    caixa.appendChild(el('p', 'dica',
+      'Para vincular ou desvincular um achado a temas (inclusive a dois ao mesmo tempo), ' +
+      'abra a ficha dele na tela “2. Visão geral”.'));
+  }
+
   function renderVisao() {
     var caixa = document.getElementById('conteudo-visao');
     caixa.textContent = '';
@@ -1831,8 +2227,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       secao.appendChild(h3);
 
       if (grupo.achados.length === 0) {
+        var semFiltro = !estado.filtros.semTrechoLiteral && !estado.filtros.semTema &&
+          !estado.filtros.resultadoNulo;
         secao.appendChild(el('p', 'sem-resultado',
-          grupo.chave === 'sem-tema' ? 'Nenhum achado sem tema.' : 'Nenhum achado neste tema com os filtros atuais.'));
+          grupo.chave === 'sem-tema' ? 'Nenhum achado sem tema.'
+            : (semFiltro ? 'Nenhum achado neste tema ainda — vincule pela ficha do achado.'
+              : 'Nenhum achado neste tema com os filtros atuais.')));
       } else {
         var grade = el('div', 'cartoes');
         grupo.achados.forEach(function (a) { grade.appendChild(cartao(a)); });
@@ -1855,8 +2255,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     b.appendChild(el('span', 'resultado', resultadoCurto));
 
     var tags = el('span', 'tags');
-    if (a.semTema) { tags.appendChild(el('span', 'tag sem-tema', 'Sem tema')); }
-    else { tags.appendChild(el('span', 'tag tema', a.tema)); }
+    var nomesTemas = Nucleo.temasDoAchado(estado, a);
+    if (nomesTemas.length === 0) { tags.appendChild(el('span', 'tag sem-tema', 'Sem tema')); }
+    else {
+      nomesTemas.forEach(function (nome) { tags.appendChild(el('span', 'tag tema', nome)); });
+    }
     if (a.direcaoInformada && !a.resultadoNulo) {
       tags.appendChild(el('span', 'tag direcao', a.direcao));
     }
@@ -1864,9 +2267,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     if (a.semTrechoLiteral) { tags.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
     b.appendChild(tags);
 
-    if (a.avisos.length > 0) {
+    var avisosExibidos = Nucleo.avisosDoAchado(a);
+    if (avisosExibidos.length > 0) {
       var avisosCartao = el('span', 'avisos-cartao');
-      a.avisos.forEach(function (m) { avisosCartao.appendChild(el('span', 'item-aviso', m)); });
+      avisosExibidos.forEach(function (m) { avisosCartao.appendChild(el('span', 'item-aviso', m)); });
       b.appendChild(avisosCartao);
     }
 
@@ -1913,7 +2317,6 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       par('Comparador', estudo.contexto.comparador);
     }
     par('Desfecho', a.desfecho);
-    par('Tema', a.semTema ? 'Sem tema' : a.tema);
     par('Direção', a.direcao);
     par('Resultado relatado', a.resultado);
     par('Medida de efeito', a.medida);
@@ -1926,9 +2329,47 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     par('Observações', a.observacoes);
     bloco.appendChild(dl);
 
-    if (a.avisos.length > 0) {
+    // Vinculação a temas: um achado pode ficar em nenhum, um ou vários temas,
+    // sempre com o mesmo código — marcar não duplica o achado.
+    var vinculos = el('fieldset', 'vinculos');
+    vinculos.appendChild(el('legend', null, 'Temas deste achado (pode marcar mais de um)'));
+    if (estado.temas.length === 0) {
+      vinculos.appendChild(el('p', 'dica',
+        'Nenhum tema na sessão ainda. Crie na tela “3. Temas”.'));
+    }
+    estado.temas.forEach(function (tema) {
+      var label = el('label');
+      var caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.checked = a.temaChaves.indexOf(tema.chave) !== -1;
+      caixa.setAttribute('data-chave', tema.chave);
+      caixa.addEventListener('change', function () {
+        estado = caixa.checked
+          ? Nucleo.vincularAchado(estado, a.codigo, tema.chave)
+          : Nucleo.desvincularAchado(estado, a.codigo, tema.chave);
+        renderVisao();
+        // O re-render substitui os checkboxes: devolve o foco ao mesmo tema.
+        var todos = document.querySelectorAll('.vinculos input');
+        for (var i = 0; i < todos.length; i++) {
+          if (todos[i].getAttribute('data-chave') === tema.chave) { todos[i].focus(); break; }
+        }
+      });
+      label.appendChild(caixa);
+      label.appendChild(document.createTextNode(tema.nome));
+      vinculos.appendChild(label);
+    });
+    if (a.temaChaves.length === 0) {
+      vinculos.appendChild(el('p', 'dica', 'Este achado está em Sem tema.'));
+    } else if (a.temaChaves.length > 1) {
+      vinculos.appendChild(el('p', 'dica',
+        'Vinculado a ' + a.temaChaves.length + ' temas — mesmo achado, mesmo código, sem duplicar.'));
+    }
+    bloco.appendChild(vinculos);
+
+    var avisosExibidos = Nucleo.avisosDoAchado(a);
+    if (avisosExibidos.length > 0) {
       var avisos = el('ul', 'avisos');
-      a.avisos.forEach(function (m) { avisos.appendChild(el('li', null, m)); });
+      avisosExibidos.forEach(function (m) { avisos.appendChild(el('li', null, m)); });
       bloco.appendChild(avisos);
     }
 
@@ -1955,8 +2396,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }
     estado = res.estado;
     achadoAberto = null;
+    editandoTema = null;
+    excluindoTema = null;
+    avisoTemas = '';
     renderResumo(estado);
     renderVisao();
+    renderTemas();
     mostrarTela('importar');
   }
 

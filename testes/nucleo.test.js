@@ -265,7 +265,7 @@ test('FIC-09 ganha aviso de sem trecho literal e FIC-10 vai para Sem tema', () =
   const fic10 = estado.achados.find(a => a.idEstudo === 'FIC-10');
   assert.equal(fic09.semTrechoLiteral, true, 'FIC-09 marcada como sem trecho literal');
   assert.equal(fic09.situacaoTrecho, 'resumo', 'FIC-09 classificada como resumo/paráfrase');
-  assert.equal(fic10.semTema, true, 'FIC-10 sem tema');
+  assert.equal(fic10.temaChaves.length, 0, 'FIC-10 sem tema');
   assert.equal(fic10.tema, '', 'FIC-10 com tema vazio');
   const avisos = estado.resumo.avisos.map(a => a.mensagem).join('\n');
   assert.match(avisos, /FIC-09.*sem trecho literal/, 'aviso de FIC-09 registrado');
@@ -475,10 +475,12 @@ test('obterEstudo devolve o estudo pela chave e null quando não existe', () => 
 test('o núcleo exporta só o que a interface e os testes usam', () => {
   [
     'decodificarBytes', 'importarCsv', 'importarXlsx', 'importarArquivo',
-    'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao'
+    'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao',
+    'criarTema', 'renomearTema', 'excluirTema', 'vincularAchado', 'desvincularAchado',
+    'temasDoAchado', 'avisosDoAchado', 'temasOrdenados', 'contagens'
   ].forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
   [
-    'COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv',
+    'COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv', 'buscarTema',
     'inflateRaw', 'abrirZip', 'analisarXml', 'lerPlanilhaXlsx', 'importarTabela'
   ].forEach(nome => assert.equal(Nucleo[nome], undefined, nome + ' não é API pública'));
 });
@@ -489,8 +491,178 @@ test('descreverSituacao traduz os estados do trecho para o texto do app', () => 
   assert.equal(Nucleo.descreverSituacao('resumo'), 'resumo/paráfrase');
 });
 
+// --- 6. Temas da sessão (Issue #17) ---------------------------------------
 
-// --- 6. Segurança e privacidade ------------------------------------------
+test('temas da planilha viram temas da sessão automaticamente', () => {
+  const estado = importar(csvFicticio);
+  const nomesPlanilha = [...new Set(estado.achados.map(a => a.tema).filter(t => t !== ''))];
+  assert.equal(estado.temas.length, nomesPlanilha.length, 'um tema por nome distinto da planilha');
+  const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  assert.equal(fic01.temaChaves.length, 1, 'FIC-01 vinculada ao tema da planilha');
+  assert.equal(fic01.temaChaves[0], 'controle pressorico', 'nome normalizado sem acento/maiúscula');
+  assert.equal(Nucleo.temasDoAchado(estado, fic01)[0], 'Controle pressórico', 'exibição preserva o nome original');
+  const fic10 = estado.achados.find(a => a.idEstudo === 'FIC-10');
+  assert.equal(fic10.temaChaves.length, 0, 'FIC-10 sem vínculo');
+  const cont = Nucleo.contagens(estado, 'controle pressorico');
+  assert.equal(cont.achados, 2, 'FIC-01 e FIC-05 no tema');
+  assert.equal(cont.estudos, 2, 'dois estudos distintos');
+});
+
+test('criar tema novo aparece vazio e aceita achado de Sem tema', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.criarTema(estado, 'Aderência digital');
+  const chave = estado.temas.find(t => t.nome === 'Aderência digital').chave;
+  let vista = Nucleo.visao(estado);
+  const grupo = vista.grupos.find(g => g.chave === chave);
+  assert.ok(grupo, 'tema criado aparece na visão');
+  assert.equal(grupo.contagemAchados, 0, 'tema novo começa vazio');
+  assert.equal(vista.grupos[0].chave, 'sem-tema', 'Sem tema continua primeiro');
+
+  const fic10 = estado.achados.find(a => a.idEstudo === 'FIC-10');
+  estado = Nucleo.vincularAchado(estado, fic10.codigo, chave);
+  vista = Nucleo.visao(estado);
+  assert.equal(vista.grupos[0].contagemAchados, 0, 'Sem tema vazio — mas continua visível');
+  assert.equal(vista.grupos.find(g => g.chave === chave).contagemAchados, 1, 'achado movido para o tema');
+  assert.equal(fic10.temaChaves.length, 1, 'FIC-10 não está mais sem tema');
+  assert.equal(vista.total, 10, 'total geral não muda');
+});
+
+test('renomear tema reflete nos grupos e nos nomes dos achados', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.renomearTema(estado, 'controle pressorico', 'Pressão arterial');
+  let vista = Nucleo.visao(estado);
+  assert.ok(vista.grupos.some(g => g.nome === 'Pressão arterial'), 'grupo com nome novo');
+  assert.ok(!vista.grupos.some(g => g.nome === 'Controle pressórico'), 'nome antigo some da visão');
+  const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  assert.deepEqual(Nucleo.temasDoAchado(estado, fic01), ['Pressão arterial'],
+    'achado exibe o nome novo');
+
+  // Renomear para nome já usado por outro tema é recusado (unicidade do nome).
+  const nomeAntes = estado.temas.find(t => t.chave === 'pressao arterial').nome;
+  estado = Nucleo.renomearTema(estado, 'pressao arterial', 'adesao medicamentosa');
+  assert.equal(estado.temas.find(t => t.chave === 'pressao arterial').nome, nomeAntes,
+    'renomeação recusada não altera o tema');
+});
+
+test('excluir tema move achados para Sem tema sem apagar nada', () => {
+  let estado = importar(csvFicticio);
+  const antes = estado.achados.length;
+  estado = Nucleo.excluirTema(estado, 'controle pressorico');
+  assert.ok(!estado.temas.some(t => t.chave === 'controle pressorico'), 'tema excluído da lista');
+  const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  const fic05 = estado.achados.find(a => a.idEstudo === 'FIC-05');
+  assert.equal(fic01.temaChaves.length, 0, 'FIC-01 foi para Sem tema');
+  assert.equal(fic05.temaChaves.length, 0, 'FIC-05 foi para Sem tema');
+  assert.equal(estado.achados.length, antes, 'nenhum achado apagado');
+  const vista = Nucleo.visao(estado);
+  assert.equal(vista.total, 10, 'total continua 10');
+  assert.equal(vista.grupos[0].chave, 'sem-tema', 'Sem tema é o primeiro grupo');
+  assert.equal(vista.grupos[0].contagemAchados, 3, 'Sem tema com FIC-01, FIC-05 e FIC-10');
+  assert.ok(!vista.grupos.some(g => g.nome === 'Controle pressórico'), 'grupo do tema some');
+});
+
+test('achado em dois temas mantém o mesmo código e não duplica', () => {
+  let estado = importar(csvFicticio);
+  const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  estado = Nucleo.vincularAchado(estado, fic01.codigo, 'adesao medicamentosa');
+  const vista = Nucleo.visao(estado);
+  const pressao = vista.grupos.find(g => g.chave === 'controle pressorico');
+  const adesao = vista.grupos.find(g => g.chave === 'adesao medicamentosa');
+  assert.ok(pressao.achados.some(a => a.codigo === 'A01'), 'continua no tema original');
+  assert.ok(adesao.achados.some(a => a.codigo === 'A01'), 'aparece também no segundo tema');
+  assert.equal(pressao.contagemAchados, 2, 'contagem do tema original não muda');
+  assert.equal(adesao.contagemAchados, 3, 'segundo tema inclui o achado');
+  assert.equal(vista.total, 10, 'total geral não infla');
+  assert.equal(estado.achados.length, 10, 'nenhum achado duplicado na sessão');
+  assert.equal(vista.estudos, 10, 'estudos distintos não inflam');
+  const soma = vista.grupos.reduce((s, g) => s + g.contagemAchados, 0);
+  assert.ok(soma > vista.total, 'soma por tema excede o total: o total conta distintos');
+});
+
+test('criar tema não duplica nome existente nem usa nome reservado', () => {
+  let estado = importar(csvFicticio);
+  const antes = estado.temas.length;
+  estado = Nucleo.criarTema(estado, 'CONTROLE PRESSORICO');
+  assert.equal(estado.temas.length, antes, 'mesmo tema com outra caixa/acentos não duplica');
+  estado = Nucleo.criarTema(estado, 'Sem tema');
+  assert.equal(estado.temas.length, antes, 'nome reservado é recusado');
+  estado = Nucleo.criarTema(estado, '   ');
+  assert.equal(estado.temas.length, antes, 'nome vazio é recusado');
+  estado = Nucleo.criarTema(estado, 'Novo tema');
+  assert.equal(estado.temas.length, antes + 1, 'nome novo cria o tema');
+});
+
+test('contagens: estudo com dois achados no mesmo tema conta uma vez', () => {
+  const comDois = importar('id_estudo;autor_ano;resultado;tema\n' +
+    'E1;Silva (2020);Resultado um;Tema X\n' +
+    'E1;Silva (2020);Resultado dois;Tema X\n' +
+    'E2;Souza (2021);Resultado três;Tema X\n');
+  const cont = Nucleo.contagens(comDois, 'tema x');
+  assert.equal(cont.achados, 3, 'três achados no tema');
+  assert.equal(cont.estudos, 2, 'estudo com dois achados conta uma vez');
+  const semTema = Nucleo.contagens(comDois, null);
+  assert.equal(semTema.achados, 0, 'Sem tema vazio');
+  assert.equal(semTema.estudos, 0, 'Sem tema sem estudos');
+});
+
+test('aviso de Sem tema deriva do estado atual e não fica obsoleto', () => {
+  let estado = importar(csvFicticio);
+  const fic10 = estado.achados.find(a => a.idEstudo === 'FIC-10');
+  const fic01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  const aviso = 'Tema vazio: achado em Sem tema.';
+  assert.ok(Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso presente em Sem tema');
+  assert.ok(!Nucleo.avisosDoAchado(fic01).includes(aviso), 'achado com tema não tem o aviso');
+
+  // Vincular: o aviso some na hora (história 19 — mover de Sem tema).
+  estado = Nucleo.vincularAchado(estado, fic10.codigo, 'qualidade de vida');
+  assert.ok(!Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso some ao vincular');
+
+  // Desvincular: o aviso volta, porque o estado mudou.
+  estado = Nucleo.desvincularAchado(estado, fic10.codigo, 'qualidade de vida');
+  assert.ok(Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso volta ao desvincular');
+
+  // Excluir o tema do achado também devolve o aviso.
+  estado = Nucleo.criarTema(estado, 'Tema Exclusão');
+  estado = Nucleo.vincularAchado(estado, fic10.codigo, 'tema exclusao');
+  estado = Nucleo.excluirTema(estado, 'tema exclusao');
+  assert.ok(Nucleo.avisosDoAchado(fic10).includes(aviso), 'aviso volta ao excluir o tema');
+});
+
+test('valor "Sem tema" vindo da planilha não cria grupo homônimo', () => {
+  const estado = importar('id_estudo;autor_ano;resultado;tema\n' +
+    'E1;Silva (2020);Resultado um;Sem tema\n' +
+    'E2;Souza (2021);Resultado dois;Tema X\n');
+  assert.equal(estado.temas.length, 1, 'só o tema normal da planilha é criado');
+  assert.ok(!estado.temas.some(t => t.nome === 'Sem tema'), 'nome reservado não vira tema');
+  const e1 = estado.achados.find(a => a.idEstudo === 'E1');
+  assert.equal(e1.temaChaves.length, 0, 'achado foi para Sem tema');
+  assert.ok(Nucleo.avisosDoAchado(e1).some(m => m.includes('nome reservado')),
+    'aviso explica o tratamento');
+  const vista = Nucleo.visao(estado);
+  assert.equal(vista.grupos.length, 2, 'Sem tema + Tema X, sem grupo duplicado');
+  assert.equal(vista.grupos[0].chave, 'sem-tema', 'Sem tema continua primeiro');
+  assert.equal(vista.grupos[0].contagemAchados, 1, 'achado conta em Sem tema');
+});
+
+test('temasOrdenados devolve os temas em ordem alfabética pt-BR', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.criarTema(estado, 'aferição domiciliar');
+  const nomes = Nucleo.temasOrdenados(estado).map(t => t.nome);
+  const esperado = [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  assert.deepEqual(nomes, esperado, 'mesma ordem usada na visão e na tela de Temas');
+  // Ordem pt-BR ignora maiúscula: "Adesão" < "aferição" < "Autogestão".
+  assert.ok(nomes.indexOf('Adesão medicamentosa') < nomes.indexOf('aferição domiciliar'),
+    'aferição vem depois de Adesão');
+  assert.ok(nomes.indexOf('aferição domiciliar') < nomes.indexOf('Autogestão e aceitação'),
+    'aferição vem antes de Autogestão');
+  // A visão usa a mesma fonte de ordenação.
+  const vista = Nucleo.visao(estado);
+  const nomesGrupos = vista.grupos.slice(1).map(g => g.nome);
+  assert.deepEqual(nomesGrupos, nomes, 'grupos da visão na mesma ordem');
+});
+
+
+// --- 7. Segurança e privacidade ------------------------------------------
 
 test('célula com <script> é texto e não vira HTML', () => {
   const texto = 'autor_ano;resultado;tema\n' +
@@ -999,7 +1171,7 @@ test('XLSX preserva número da linha da aba com linhas vazias no meio, colunas e
   assert.deepEqual(estado1.resumo.colunasNaoUsadas, ['coluna_extra'], 'coluna extra reportada');
   assert.equal(estado1.achados[0].linha, 2, 'primeiro achado na linha 2');
   assert.equal(estado1.achados[1].linha, 4, 'segundo achado mantém linha 4 da aba');
-  assert.equal(estado1.achados[1].semTema, true, 'tema vazio vai para Sem tema');
+  assert.equal(estado1.achados[1].temaChaves.length, 0, 'tema vazio vai para Sem tema');
 
   // Segunda importação em .xlsx exige confirmação via substituirSessao.
   const xlsx2 = criarXlsxDeLinhas([
