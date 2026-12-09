@@ -1,0 +1,1829 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protótipo · Jornada e telas — Síntese</title>
+<meta name="description" content="Protótipo navegável da jornada e das telas do app de síntese. Dados 100% fictícios.">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f5f2ea;
+  --surface:#fffdf9;
+  --surface-2:#faf7f0;
+  --ink:#1d2a26;
+  --ink-2:#3f4c47;
+  --muted:#5f6f69;
+  --line:#e2dccf;
+  --line-strong:#cfc7b6;
+  --green:#0d5c4d;
+  --green-2:#0a463b;
+  --green-3:#103b34;
+  --green-soft:#e2f0eb;
+  --green-line:#bcd8cf;
+  --amber:#8a4b08;
+  --amber-soft:#fdf0d5;
+  --amber-line:#efd6a6;
+  --red:#a12a1e;
+  --red-soft:#fbe4df;
+  --red-line:#efc3ba;
+  --blue:#285a8f;
+  --blue-soft:#e6eef8;
+  --gray:#5b6663;
+  --gray-soft:#ecece8;
+  --shadow:0 1px 2px rgba(29,42,38,.05),0 8px 24px rgba(29,42,38,.06);
+  --shadow-lg:0 18px 50px rgba(16,59,52,.18);
+  --radius:14px;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Code","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--sans);font-size:15.5px;line-height:1.55;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--green);text-underline-offset:2px}
+a:hover{color:var(--green-2)}
+::selection{background:var(--green-soft);color:var(--green-3)}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+img,svg{max-width:100%}
+h1,h2,h3,p,ul,ol,dl,blockquote{margin-top:0}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.15;text-wrap:balance}
+h1[tabindex="-1"]:focus{outline:none}
+h1{font-size:clamp(28px,3.2vw,38px);letter-spacing:-.02em;margin-bottom:10px}
+h2{font-size:22px;letter-spacing:-.01em;margin-bottom:10px}
+h3{font-size:17px;margin-bottom:6px}
+p{margin-bottom:12px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip-link{position:fixed;left:12px;top:-80px;z-index:100;background:var(--green-3);color:#fff;padding:10px 16px;border-radius:8px;transition:top .15s}
+.skip-link:focus{top:12px}
+.app{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
+.rail{
+  background:var(--green-3);color:#e8f1ed;padding:22px 18px 18px;
+  display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh;min-width:0;
+}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 6px 0}
+.brand-mark{width:38px;height:38px;border-radius:11px;background:#1b5248;display:grid;place-items:center;flex:none;border:1px solid #2b665b}
+.brand-mark svg{width:21px;height:21px}
+.brand-name{font-family:var(--serif);font-size:20px;line-height:1.05;letter-spacing:-.01em}
+.brand-sub{display:block;font-family:var(--sans);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#9fc4b9;margin-top:4px}
+.rail-label{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#9fc4b9;padding:0 10px}
+.rail-nav{display:flex;flex-direction:column;gap:5px}
+.step-btn{
+  display:grid;grid-template-columns:30px minmax(0,1fr) 16px;align-items:center;gap:10px;
+  width:100%;text-align:left;background:transparent;border:1px solid transparent;color:#d7e6e0;
+  padding:10px 10px;border-radius:11px;transition:background .15s,border-color .15s;
+}
+.step-btn:hover{background:rgba(255,255,255,.06)}
+.step-btn.is-active{background:#1b5248;border-color:#2d6b5f;color:#fff}
+.step-num{
+  width:28px;height:28px;border-radius:50%;border:1px solid #4a7c71;display:grid;place-items:center;
+  font-size:12px;font-weight:700;color:#b9d8cf;flex:none;
+}
+.step-btn.is-active .step-num{background:#8fd3c1;border-color:#8fd3c1;color:#0a3b32}
+.step-btn.is-done .step-num{border-color:#8fd3c1;color:#8fd3c1}
+.step-text strong{display:block;font-size:13px;font-weight:600;line-height:1.25}
+.step-text small{display:block;font-size:11px;color:#9fc4b9;margin-top:2px;line-height:1.3}
+.step-btn.is-active .step-text small{color:#c5e2d9}
+.step-check{color:#8fd3c1;font-size:13px;opacity:0;transition:opacity .15s}
+.step-btn.is-done .step-check{opacity:1}
+.rail-progress{margin-top:auto;padding:14px 10px 4px;border-top:1px solid rgba(255,255,255,.12)}
+.rail-progress-head{display:flex;justify-content:space-between;font-size:11px;color:#9fc4b9;margin-bottom:7px}
+.progress-track{height:5px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.progress-bar{height:100%;background:#8fd3c1;border-radius:99px;transition:width .25s ease}
+.rail-privacy{font-size:10.5px;line-height:1.45;color:#9fc4b9;padding:2px 10px 0}
+.rail-privacy strong{color:#d7e6e0;font-weight:600}
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-height:58px;padding:10px 34px;border-bottom:1px solid var(--line);
+  background:rgba(245,242,234,.92);backdrop-filter:blur(8px);
+}
+.crumb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-width:0}
+.crumb strong{color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb-dot{width:4px;height:4px;border-radius:50%;background:var(--line-strong);flex:none}
+.top-actions{display:flex;align-items:center;gap:8px;flex:none}
+.proto-chip{
+  display:inline-flex;align-items:center;gap:7px;border:1px solid var(--amber-line);background:var(--amber-soft);
+  color:var(--amber);border-radius:999px;padding:5px 10px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+}
+.proto-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:#c47a1a}
+.main-scroll{min-width:0}
+.screen{max-width:1220px;margin:0 auto;padding:34px 40px 96px;animation:fadeUp .24s ease both}
+.screen[hidden]{display:none}
+.screen-head{margin-bottom:24px}
+.eyebrow{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--green);margin-bottom:9px}
+.eyebrow::before{content:"";width:18px;height:1px;background:var(--green)}
+.lead{font-size:16.5px;line-height:1.55;color:var(--ink-2);max-width:76ch;margin-bottom:0}
+.head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:2px}
+.section-gap{margin-top:26px}
+.grid-2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.card-flat{box-shadow:none}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.card-head h2,.card-head h3{margin-bottom:0}
+.card-head p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.mono{font-family:var(--mono)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;
+  border-radius:9px;border:1px solid transparent;padding:9px 15px;font-size:13.5px;font-weight:650;
+  text-decoration:none;transition:background .15s,border-color .15s,transform .1s;white-space:nowrap;
+}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn-primary:hover{background:var(--green-2);border-color:var(--green-2);color:#fff}
+.btn-secondary{background:var(--surface);border-color:var(--line-strong);color:var(--ink)}
+.btn-secondary:hover{background:var(--surface-2);border-color:#b9b09d;color:var(--ink)}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--green)}
+.btn-ghost:hover{background:var(--green-soft);color:var(--green-2)}
+.btn-small{min-height:32px;padding:5px 10px;font-size:12px;border-radius:7px}
+.btn-block{width:100%}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.badge{
+  display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2.5px 8px;
+  font-size:11px;font-weight:650;line-height:1.4;border:1px solid transparent;white-space:nowrap;
+}
+.badge-repeat{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber)}
+.badge-confirmed{background:var(--green-soft);border-color:var(--green-line);color:var(--green)}
+.badge-conflict{background:var(--red-soft);border-color:var(--red-line);color:var(--red)}
+.badge-warn{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber)}
+.badge-neutral{background:var(--gray-soft);border-color:#d9d9d2;color:var(--gray)}
+.badge-info{background:var(--blue-soft);border-color:#c9d9ed;color:var(--blue)}
+.badge-ok{background:var(--green-soft);border-color:var(--green-line);color:var(--green)}
+.badge-null{background:#eeece6;border-color:#dcd6c9;color:#6b6254}
+.badge-pos{background:var(--green-soft);border-color:var(--green-line);color:var(--green)}
+.badge-neg{background:var(--red-soft);border-color:var(--red-line);color:var(--red)}
+.badge-na{background:#eef0ee;border-color:#d9ded9;color:#5f6b65}
+.badge-row{display:flex;flex-wrap:wrap;gap:5px}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:2px 8px;font-size:11px;color:var(--ink-2)}
+.chip-used{border-color:var(--green-line);background:var(--green-soft);color:var(--green-2)}
+.divider{height:1px;background:var(--line);margin:18px 0;border:0}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+.stat strong{display:block;font-family:var(--serif);font-size:26px;line-height:1;color:var(--green-3);letter-spacing:-.02em}
+.stat span{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.35}
+/* Importação */
+.import-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
+.dropzone{
+  border:1.5px dashed #a9c5bb;border-radius:16px;background:linear-gradient(180deg,#f7fbf9,#f1f7f4);
+  padding:28px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;min-height:270px;justify-content:center;
+}
+.dz-icon{width:52px;height:52px;border-radius:14px;background:#fff;border:1px solid var(--green-line);display:grid;place-items:center;color:var(--green);box-shadow:0 4px 12px rgba(13,92,77,.08)}
+.dz-icon svg{width:25px;height:25px}
+.dropzone h2{font-size:20px;margin:2px 0 0}
+.dropzone p{margin:0;font-size:13px;color:var(--muted)}
+.dz-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.privacy-line{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:14px 2px 0;line-height:1.45}
+.privacy-line svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--green)}
+.import-list{display:flex;flex-direction:column;gap:9px;margin:14px 0 16px}
+.import-item{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.4}
+.import-item .dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:10px;font-weight:800;margin-top:1px}
+.dot-ok{background:var(--green-soft);color:var(--green)}
+.dot-warn{background:var(--amber-soft);color:var(--amber)}
+.import-item strong{font-weight:650}
+.import-item small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.column-groups{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.column-groups h3{font-family:var(--sans);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+/* Visão geral */
+.filter-bar{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 16px}
+.filter{
+  display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);
+  border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;color:var(--ink-2);transition:all .15s;
+}
+.filter:hover{border-color:#b9b09d}
+.filter.is-active{background:var(--green-3);border-color:var(--green-3);color:#fff}
+.filter span{font-size:10.5px;opacity:.72;font-weight:700}
+.study-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px}
+.study-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:16px 16px 14px;
+  display:flex;flex-direction:column;gap:7px;box-shadow:var(--shadow);transition:transform .15s,border-color .15s,box-shadow .15s;
+}
+.study-card:hover{transform:translateY(-2px);border-color:#b9cfc7;box-shadow:0 10px 28px rgba(29,42,38,.09)}
+.study-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.code{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--green);background:var(--green-soft);border:1px solid var(--green-line);border-radius:5px;padding:1px 6px;letter-spacing:.02em}
+.study-id{font-family:var(--mono);font-size:10.5px;color:var(--muted);letter-spacing:.04em}
+.study-card h3{font-family:var(--sans);font-size:14.5px;font-weight:700;margin:0;line-height:1.3}
+.study-meta{font-size:11.5px;color:var(--muted);margin:0;line-height:1.4}
+.study-outcome{font-size:12.5px;color:var(--ink-2);margin:2px 0 0;line-height:1.4}
+.study-result{font-size:12.5px;color:var(--ink-2);margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
+.card-cta{
+  margin-top:auto;padding:7px 0 0;background:none;border:0;border-top:1px solid var(--line);
+  color:var(--green);font-size:11.5px;font-weight:700;text-align:left;display:flex;align-items:center;gap:5px;
+}
+.card-cta:hover{color:var(--green-2)}
+.empty-state{border:1px dashed var(--line-strong);border-radius:14px;padding:36px 20px;text-align:center;color:var(--muted);background:var(--surface-2)}
+.empty-state strong{display:block;color:var(--ink);font-family:var(--serif);font-size:19px;margin-bottom:4px}
+/* Quadro de temas */
+.board-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:18px 0 12px}
+.board-metrics{font-size:12.5px;color:var(--muted)}
+.board-metrics strong{color:var(--ink);font-weight:650}
+.theme-form{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.theme-form input{min-width:190px}
+input[type=text],input[type=search],select,textarea{
+  border:1px solid var(--line-strong);background:var(--surface);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink);
+}
+input[type=text]:focus,select:focus,textarea:focus{outline:2px solid var(--green);outline-offset:1px;border-color:var(--green)}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(286px,1fr);gap:12px;overflow-x:auto;padding:2px 2px 14px;scroll-snap-type:x proximity}
+.theme-col{background:#efebe2;border:1px solid #e0d9cb;border-radius:13px;padding:11px;min-height:300px;scroll-snap-align:start}
+.theme-col.is-unthemed{background:#f2efe8;border-style:dashed;border-color:#cfc7b6}
+.theme-col-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:2px 3px 10px}
+.theme-col-head h3{font-family:var(--sans);font-size:12.5px;font-weight:750;line-height:1.3;margin:0;letter-spacing:.01em}
+.theme-col-head p{margin:3px 0 0;font-size:10.5px;color:var(--muted)}
+.theme-col-head .btn{color:var(--muted);min-height:24px;padding:2px 5px}
+.finding-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px;margin-bottom:9px;box-shadow:0 1px 2px rgba(29,42,38,.04)}
+.finding-top{display:flex;align-items:center;gap:6px;justify-content:space-between;margin-bottom:5px}
+.code-link{font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--green);background:var(--green-soft);border:1px solid var(--green-line);border-radius:5px;padding:1px 5px}
+.code-link:hover{background:var(--green);color:#fff;border-color:var(--green)}
+.finding-study{font-size:10.5px;color:var(--muted);text-align:right;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:72%}
+.finding-result{font-size:12px;line-height:1.45;color:var(--ink-2);margin:0 0 7px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.finding-links{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.link-chip{display:inline-flex;align-items:center;gap:2px;background:var(--green-soft);border:1px solid var(--green-line);color:var(--green-2);border-radius:999px;padding:1px 5px 1px 7px;font-size:10px;line-height:1.5;max-width:100%}
+.link-chip button{border:0;background:transparent;color:var(--green);padding:0 1px;font-size:12px;line-height:1}
+.link-add{border:1px dashed #b9c9c2;background:transparent;color:var(--green);border-radius:999px;padding:1px 7px;font-size:10px;font-weight:650}
+.link-add:hover{background:var(--green-soft)}
+.move-label{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);margin-top:8px}
+.move-label select{flex:1;min-width:0;padding:4px 5px;font-size:10.5px;border-radius:6px;background:var(--surface-2)}
+.empty-col{border:1px dashed #c9c1b2;border-radius:9px;padding:20px 12px;text-align:center;font-size:11.5px;color:var(--muted);line-height:1.45}
+.empty-col span{display:block;font-size:10.5px;opacity:.8;margin-top:3px}
+/* Matriz */
+.callout-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin:18px 0}
+.callout{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--surface);
+  border:1px solid var(--line);border-left:3px solid var(--line-strong);border-radius:10px;padding:11px 13px;transition:border-color .15s,transform .15s;
+}
+.callout:hover{border-color:#b9b09d;transform:translateY(-1px)}
+.callout strong{font-family:var(--serif);font-size:24px;line-height:1;color:var(--ink);letter-spacing:-.02em}
+.callout span{font-size:11.5px;color:var(--muted);line-height:1.35}
+.callout.c-amber{border-left-color:#c47a1a}
+.callout.c-red{border-left-color:var(--red)}
+.callout.c-blue{border-left-color:var(--blue)}
+.callout.c-gray{border-left-color:#8b8375}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-top:18px}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;flex-wrap:wrap}
+.panel-head h2{margin-bottom:2px}
+.panel-head p{margin:0;font-size:13px;color:var(--muted);max-width:78ch}
+.compare-list{display:flex;flex-direction:column;gap:13px}
+.compare-card{border:1px solid var(--line);border-radius:12px;background:var(--surface-2);padding:15px}
+.compare-card.is-conflict{border-color:#ead2cc;background:#fffaf8}
+.compare-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.compare-tag{font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.05em}
+.compare-grid{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);gap:8px;align-items:stretch}
+.compare-vs{display:grid;place-items:center;font-family:var(--serif);font-size:26px;color:#8b8375;user-select:none}
+.compare-vs.is-conflict{color:var(--red)}
+.mini-finding{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.mini-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.mini-study{font-size:11px;color:var(--muted);text-align:right;line-height:1.25}
+.mini-finding h3{font-family:var(--sans);font-size:12.5px;font-weight:700;margin:0 0 4px;line-height:1.35}
+.mini-result{font-size:12px;color:var(--ink-2);margin:0 0 5px;line-height:1.45}
+.mini-effect{font-size:10.5px;color:var(--muted);margin:0 0 7px;line-height:1.4}
+.mini-excerpt{margin:0;border-left:2px solid #c9d8d2;padding-left:8px;font-size:11px;line-height:1.5;color:var(--ink-2);font-style:italic}
+.mini-loc{display:block;font-size:10px;color:var(--muted);margin:4px 0 0;font-style:normal}
+.mini-missing{background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:7px;padding:7px 8px;font-size:11px;line-height:1.4;color:var(--amber);font-style:normal}
+.compare-note{font-size:11.5px;color:var(--muted);margin:10px 0 0;line-height:1.45}
+.compare-note strong{color:var(--ink-2)}
+.compare-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+.compare-status{font-size:11.5px;color:var(--muted)}
+.compare-status.is-ok{color:var(--green);font-weight:650}
+.compare-status.is-no{color:var(--gray);font-weight:650}
+.table-wrap{border:1px solid var(--line);border-radius:13px;overflow:auto;background:var(--surface);box-shadow:var(--shadow);margin-top:18px}
+table.matrix{width:100%;min-width:1040px;border-collapse:collapse;font-size:12.5px}
+table.matrix thead th{
+  position:sticky;top:0;z-index:2;background:#f2eee5;text-align:left;padding:10px 11px;
+  font-family:var(--sans);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);
+  border-bottom:1px solid var(--line-strong);white-space:nowrap;
+}
+table.matrix tbody td{padding:11px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45}
+table.matrix tbody tr:last-child td{border-bottom:0}
+table.matrix tbody tr:hover td{background:#fcfbf7}
+table.matrix .group-row th{
+  background:#eae5da;text-align:left;padding:9px 11px;border-bottom:1px solid var(--line-strong);
+  font-family:var(--serif);font-size:14px;font-weight:600;color:var(--ink);
+}
+table.matrix .group-row th span{font-family:var(--sans);font-size:10.5px;color:var(--muted);font-weight:500;margin-left:8px}
+.row-code{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}
+.row-code .code-link{font-size:11px}
+.row-line{font-size:10px;color:var(--muted)}
+.row-study{font-size:12px;font-weight:600;line-height:1.35;min-width:130px}
+.row-sub{display:block;font-size:10.5px;color:var(--muted);font-weight:400;margin-top:2px}
+.row-result{min-width:190px;max-width:265px}
+.row-result p{margin:0}
+.row-effect{display:block;font-size:10.5px;color:var(--muted);margin-top:3px}
+.row-direction{white-space:nowrap}
+.row-excerpt{min-width:230px;max-width:330px}
+.row-excerpt blockquote{margin:0;border-left:2px solid #c9d8d2;padding-left:8px;font-size:11.5px;line-height:1.5;color:var(--ink-2);font-style:italic}
+.row-loc{display:block;font-size:10px;color:var(--muted);margin-top:4px;font-style:normal}
+.excerpt-missing{background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:7px;padding:7px 8px;font-size:11px;line-height:1.45;color:var(--amber)}
+.excerpt-missing strong{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.row-flags{min-width:140px}
+.table-note{font-size:11.5px;color:var(--muted);margin:9px 2px 0;line-height:1.5}
+/* Prompt */
+.prompt-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
+.prompt-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.prompt-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;background:#f2eee5;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.prompt-toolbar strong{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.prompt-toolbar .actions{display:flex;gap:6px;flex-wrap:wrap}
+.prompt-pre{
+  margin:0;padding:18px;background:#fffdf9;font-family:var(--mono);font-size:11.5px;line-height:1.65;
+  white-space:pre-wrap;word-break:break-word;max-height:560px;overflow:auto;color:#26332e;
+}
+.prompt-card.is-expanded .prompt-pre{max-height:none}
+.side-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:17px;box-shadow:var(--shadow);margin-bottom:13px}
+.side-card h2{font-size:17px;margin-bottom:8px}
+.side-card p{font-size:12.5px;line-height:1.5;color:var(--ink-2);margin-bottom:9px}
+.side-card p:last-child{margin-bottom:0}
+.check-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.check-list li{position:relative;padding-left:23px;font-size:12px;line-height:1.45;color:var(--ink-2)}
+.check-list li::before{content:"";position:absolute;left:0;top:2px;width:15px;height:15px;border-radius:50%;background:var(--green-soft);border:1px solid var(--green-line)}
+.check-list li::after{content:"";position:absolute;left:4.5px;top:5.5px;width:5px;height:8px;border-right:1.5px solid var(--green);border-bottom:1.5px solid var(--green);transform:rotate(42deg)}
+.check-list.is-warn li::before{background:var(--amber-soft);border-color:var(--amber-line)}
+.check-list.is-warn li::after{content:"!";border:0;transform:none;left:5px;top:0;width:auto;height:auto;font-size:10px;font-weight:800;color:var(--amber);line-height:15px}
+.prompt-note{border:1px solid var(--amber-line);background:var(--amber-soft);border-radius:10px;padding:11px 12px;font-size:11.5px;line-height:1.5;color:var(--amber)}
+.prompt-note strong{display:block;margin-bottom:2px}
+.steps-mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.mini-step{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:13px}
+.mini-step .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--green-3);color:#fff;font-size:11px;font-weight:800;margin-bottom:7px}
+.mini-step h3{font-family:var(--sans);font-size:12px;font-weight:750;margin:0 0 3px}
+.mini-step p{font-size:11px;color:var(--muted);margin:0;line-height:1.45}
+/* Notas, diálogos e avisos */
+.notes-fab{
+  position:fixed;right:22px;bottom:20px;z-index:30;display:inline-flex;align-items:center;gap:7px;
+  background:var(--green-3);color:#fff;border:1px solid #2d6b5f;border-radius:999px;padding:10px 14px;
+  font-size:12px;font-weight:650;box-shadow:0 8px 24px rgba(16,59,52,.28);transition:background .15s,transform .15s;
+}
+.notes-fab:hover{background:#174c42;transform:translateY(-1px)}
+.notes-fab svg{width:15px;height:15px}
+dialog{border:0;padding:0;background:var(--surface);color:var(--ink);border-radius:18px;width:min(760px,94vw);max-height:88vh;box-shadow:var(--shadow-lg)}
+dialog::backdrop{background:rgba(16,30,26,.46);backdrop-filter:blur(2px)}
+.dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:19px 22px 13px;border-bottom:1px solid var(--line)}
+.dialog-head h2{margin:0;font-size:21px}
+.dialog-head p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+.dialog-close{border:1px solid var(--line);background:var(--surface);color:var(--muted);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:16px;line-height:1}
+.dialog-close:hover{background:var(--surface-2);color:var(--ink)}
+.dialog-body{padding:19px 22px 23px;overflow:auto;max-height:calc(88vh - 84px)}
+.notes-dialog{inset:0 0 0 auto;margin:0;height:100dvh;max-height:100dvh;width:min(445px,96vw);border-radius:0;border-left:1px solid var(--line)}
+.notes-dialog .dialog-body{max-height:calc(100dvh - 84px)}
+.notes-dialog[open]{animation:slideIn .22s ease both}
+.notes-section{margin-bottom:21px}
+.notes-section h3{font-family:var(--sans);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.notes-section ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.notes-section li{font-size:12.5px;line-height:1.5;color:var(--ink-2)}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+.detail-grid section{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:13px}
+.detail-grid h3{font-family:var(--sans);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.detail-grid dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 9px;font-size:12px;line-height:1.4}
+.detail-grid dt{color:var(--muted);white-space:nowrap}
+.detail-grid dd{margin:0;color:var(--ink-2)}
+.detail-block{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.detail-block h3{font-family:var(--sans);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.detail-block blockquote{margin:0;border-left:2px solid #c9d8d2;padding-left:10px;font-size:12.5px;line-height:1.55;font-style:italic;color:var(--ink-2)}
+.detail-block p{font-size:12.5px;line-height:1.5;margin:0;color:var(--ink-2)}
+.detail-warning{border:1px solid var(--amber-line);background:var(--amber-soft);border-radius:9px;padding:10px 12px;font-size:12px;line-height:1.45;color:var(--amber);margin-bottom:15px}
+.trace{font-family:var(--mono);font-size:11.5px;line-height:1.6;background:#f4f1e9;border:1px solid var(--line);border-radius:7px;padding:9px 10px;color:var(--ink-2)}
+.link-options{display:flex;flex-direction:column;gap:7px;margin:13px 0 17px;max-height:280px;overflow:auto}
+.link-option{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;cursor:pointer}
+.link-option:hover{background:var(--surface-2)}
+.link-option input{accent-color:var(--green);width:16px;height:16px}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:3px}
+.about-list{margin:0 0 14px;padding-left:19px;display:flex;flex-direction:column;gap:7px}
+.about-list li{font-size:13px;line-height:1.5;color:var(--ink-2)}
+.about-links{font-size:12px;color:var(--muted);line-height:1.6}
+.toast{
+  position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);z-index:60;background:var(--ink);color:#fff;
+  border-radius:999px;padding:9px 16px;font-size:12.5px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.22);
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 40px);text-align:center;
+}
+.toast.is-visible{opacity:1;transform:translate(-50%,0)}
+.toast.is-error{background:var(--red)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes slideIn{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (max-width:1100px){
+  .prompt-layout{grid-template-columns:1fr}
+  .import-grid{grid-template-columns:1fr}
+  .grid-2{grid-template-columns:1fr}
+}
+@media (max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .rail{position:static;height:auto;padding:14px 14px 12px;gap:12px;min-width:0;max-width:100%}
+  .rail-nav{min-width:0;max-width:100%}
+  .brand{padding:0 4px}
+  .brand-mark{width:34px;height:34px}
+  .rail-label,.rail-privacy{display:none}
+  .rail-nav{flex-direction:row;overflow-x:auto;padding-bottom:3px;gap:6px}
+  .step-btn{min-width:172px;padding:8px 9px;grid-template-columns:26px minmax(0,1fr);gap:8px}
+  .step-check{display:none}
+  .step-num{width:25px;height:25px;font-size:11px}
+  .step-text small{font-size:10px}
+  .rail-progress{margin-top:0;padding:4px 4px 0;border-top:0}
+  .topbar{padding:8px 18px}
+  .screen{padding:24px 20px 94px}
+  .grid-3{grid-template-columns:1fr}
+  .steps-mini{grid-template-columns:1fr}
+  .column-groups{grid-template-columns:1fr}
+  .detail-grid{grid-template-columns:1fr}
+  .notes-fab{right:14px;bottom:14px}
+}
+@media (max-width:640px){
+  .notes-fab{font-size:0;gap:0;padding:12px;border-radius:50%}
+  .notes-fab svg{width:18px;height:18px}
+}
+@media (max-width:640px){
+  .topbar{padding:8px 14px;min-height:52px}
+  .crumb span:not(.crumb-dot):not(.crumb-strong){display:none}
+  .proto-chip{font-size:9.5px;padding:4px 8px}
+  .screen{padding:20px 14px 92px}
+  h1{font-size:27px}
+  .head-row{align-items:flex-start}
+  .stat-grid{grid-template-columns:1fr 1fr}
+  .study-grid{grid-template-columns:1fr}
+  .compare-grid{grid-template-columns:1fr}
+  .compare-vs{padding:2px 0;font-size:20px}
+  .callout-grid{grid-template-columns:1fr 1fr}
+  .card,.panel{padding:16px}
+  .dropzone{padding:22px 15px;min-height:240px}
+  .prompt-toolbar .actions{width:100%}
+  .prompt-toolbar .actions .btn{flex:1}
+  .board{grid-auto-columns:minmax(255px,88vw)}
+  .dialog-head,.dialog-body{padding-left:16px;padding-right:16px}
+  .toast{bottom:74px;font-size:11.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+@media print{
+  .rail,.topbar,.notes-fab,.toast,.head-actions,.prompt-toolbar .actions,.compare-actions{display:none!important}
+  .app{display:block}
+  .screen{padding:0;max-width:none}
+  .screen[hidden]{display:none!important}
+  body{background:#fff}
+  .card,.panel,.table-wrap,.study-card,.prompt-card{box-shadow:none}
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#8fd3c1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19V8.5L12 4l8 4.5V19"/><path d="M8 19v-5h8v5"/><path d="M4 19h16"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">Síntese</div>
+        <span class="brand-sub">Protótipo de jornada</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="rail-label">Etapas</div>
+      <nav class="rail-nav" aria-label="Etapas da jornada">
+        <button class="step-btn" data-goto="1" aria-current="step">
+          <span class="step-num">1</span>
+          <span class="step-text"><strong>Importar planilha</strong><small>CSV ou Excel</small></span>
+          <span class="step-check" aria-hidden="true">✓</span>
+        </button>
+        <button class="step-btn" data-goto="2">
+          <span class="step-num">2</span>
+          <span class="step-text"><strong>Visão geral</strong><small>Mapa dos estudos</small></span>
+          <span class="step-check" aria-hidden="true">✓</span>
+        </button>
+        <button class="step-btn" data-goto="3">
+          <span class="step-num">3</span>
+          <span class="step-text"><strong>Agrupar por tema</strong><small>Ajustar grupos</small></span>
+          <span class="step-check" aria-hidden="true">✓</span>
+        </button>
+        <button class="step-btn" data-goto="4">
+          <span class="step-num">4</span>
+          <span class="step-text"><strong>Matriz de síntese</strong><small>Rastrear e conferir</small></span>
+          <span class="step-check" aria-hidden="true">✓</span>
+        </button>
+        <button class="step-btn" data-goto="5">
+          <span class="step-num">5</span>
+          <span class="step-text"><strong>Prompt de verificação</strong><small>Gerar e copiar</small></span>
+          <span class="step-check" aria-hidden="true">✓</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="rail-progress">
+      <div class="rail-progress-head"><span id="rail-progress-label">Etapa 1 de 5</span><span>protótipo</span></div>
+      <div class="progress-track" role="progressbar" aria-label="Progresso da jornada" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1" id="rail-progress-track">
+        <div class="progress-bar" id="rail-progress" style="width:20%"></div>
+      </div>
+    </div>
+    <p class="rail-privacy"><strong>Dados fictícios.</strong> Nada é enviado nem guardado. Ao fechar a página, o conteúdo some.</p>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">
+        <span>Protótipo</span><span class="crumb-dot"></span><strong class="crumb-strong">Jornada e telas</strong><span class="crumb-dot"></span><span>Issue #10</span>
+      </div>
+      <div class="top-actions">
+        <span class="proto-chip">Protótipo · dados fictícios</span>
+        <button class="btn btn-secondary btn-small" data-open-about>Sobre</button>
+      </div>
+    </header>
+
+    <div class="main-scroll" id="conteudo">
+      <section class="screen" id="screen-1" aria-labelledby="title-1">
+        <div class="screen-head">
+          <div class="eyebrow">Etapa 1 de 5</div>
+          <h1 id="title-1">Importar a planilha</h1>
+          <p class="lead">O ponto de partida é a planilha de extração: uma linha por estudo. O app confere o que entrou e mostra os avisos antes de qualquer síntese.</p>
+        </div>
+
+        <div class="import-grid">
+          <section class="card card-flat">
+            <div class="dropzone">
+              <div class="dz-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 14v5h14v-5"/>
+                </svg>
+              </div>
+              <span class="badge badge-ok">Planilha de exemplo carregada</span>
+              <h2 class="mono" style="font-size:16px;margin-top:4px">estudos-ficticios.csv</h2>
+              <p>10 estudos · 18 colunas · separador ponto e vírgula</p>
+              <div class="dz-actions">
+                <button class="btn btn-primary" data-reload-sample>Recarregar exemplo</button>
+                <button class="btn btn-secondary" data-open-format>Ver formato esperado</button>
+              </div>
+            </div>
+            <p class="privacy-line">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <span>No app final, você escolhe ou arrasta o arquivo. Neste protótipo, a planilha fictícia já vem carregada para você navegar. Nada é enviado nem guardado.</span>
+            </p>
+          </section>
+
+          <aside class="card">
+            <div class="card-head">
+              <div>
+                <h2>Resumo da importação</h2>
+                <p>O que o app encontrou na planilha.</p>
+              </div>
+              <span class="badge badge-ok">Sem erros</span>
+            </div>
+            <div class="stat-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px">
+              <div class="stat"><strong>10</strong><span>estudos importados</span></div>
+              <div class="stat"><strong>10</strong><span>achados válidos</span></div>
+              <div class="stat"><strong>18</strong><span>colunas reconhecidas</span></div>
+              <div class="stat"><strong>0</strong><span>linhas descartadas</span></div>
+            </div>
+            <div class="import-list">
+              <div class="import-item"><span class="dot dot-ok" aria-hidden="true">✓</span><div><strong>Todas as 10 linhas entraram.</strong><small>Nenhum estudo sumiu em silêncio.</small></div></div>
+              <div class="import-item"><span class="dot dot-warn" aria-hidden="true">!</span><div><strong>FIC-09 · sem trecho literal</strong><small>A célula traz um resumo do revisor; o achado entra com aviso.</small></div></div>
+              <div class="import-item"><span class="dot dot-warn" aria-hidden="true">!</span><div><strong>FIC-10 · tema em branco</strong><small>O achado vai para <em>Sem tema</em> e continua visível.</small></div></div>
+            </div>
+            <button class="btn btn-primary btn-block" data-goto="2">Continuar para visão geral →</button>
+          </aside>
+        </div>
+
+        <section class="card section-gap">
+          <div class="card-head">
+            <div>
+              <h2>Como as 18 colunas são usadas</h2>
+              <p>O que vira achado, o que vira contexto do estudo e o que fica de fora da síntese.</p>
+            </div>
+          </div>
+          <div class="column-groups">
+            <div>
+              <h3>Viram achado + rastreabilidade</h3>
+              <div class="chip-row">
+                <span class="chip chip-used">id_estudo</span>
+                <span class="chip chip-used">autor_ano</span>
+                <span class="chip chip-used">desfecho</span>
+                <span class="chip chip-used">tema</span>
+                <span class="chip chip-used">direcao</span>
+                <span class="chip chip-used">resultado</span>
+                <span class="chip chip-used">medida_efeito</span>
+                <span class="chip chip-used">ic95</span>
+                <span class="chip chip-used">valor_p</span>
+                <span class="chip chip-used">trecho_fonte</span>
+                <span class="chip chip-used">localizacao_fonte</span>
+              </div>
+            </div>
+            <div>
+              <h3>Ficam como contexto do estudo</h3>
+              <div class="chip-row">
+                <span class="chip">pais</span>
+                <span class="chip">desenho</span>
+                <span class="chip">populacao</span>
+                <span class="chip">amostra</span>
+                <span class="chip">intervencao</span>
+                <span class="chip">comparador</span>
+                <span class="chip">observacoes</span>
+              </div>
+              <p class="small muted" style="margin-top:9px;line-height:1.45">Essas colunas não viram achado: elas respondem “de que estudo veio isto?”, não “o que o estudo encontrou”.</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-2" aria-labelledby="title-2" hidden>
+        <div class="screen-head">
+          <div class="head-row">
+            <div>
+              <div class="eyebrow">Etapa 2 de 5</div>
+              <h1 id="title-2">Visão geral dos estudos</h1>
+              <p class="lead">O mapa do que entrou: cada cartão é um estudo e o achado que ele sustenta. Clique em “ver contexto e trecho” para abrir a ficha completa.</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn-secondary btn-small" data-open-notes>Notas desta tela</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-grid" id="overview-stats"></div>
+
+        <div class="filter-bar" role="group" aria-label="Filtrar estudos">
+          <button class="filter is-active" data-filter="all" aria-pressed="true">Todos <span id="count-all"></span></button>
+          <button class="filter" data-filter="repeat" aria-pressed="false">Possível repetição <span id="count-repeat"></span></button>
+          <button class="filter" data-filter="conflict" aria-pressed="false">Contradição <span id="count-conflict"></span></button>
+          <button class="filter" data-filter="no-excerpt" aria-pressed="false">Sem trecho <span id="count-no-excerpt"></span></button>
+          <button class="filter" data-filter="no-theme" aria-pressed="false">Sem tema <span id="count-no-theme"></span></button>
+          <button class="filter" data-filter="null" aria-pressed="false">Resultado nulo <span id="count-null"></span></button>
+        </div>
+
+        <div class="study-grid" id="study-grid" aria-live="polite"></div>
+
+        <section class="card section-gap">
+          <div class="card-head">
+            <div>
+              <h2>O que fica escondido neste mapa</h2>
+              <p>O cartão mostra o suficiente para reconhecer o estudo. O resto aparece só quando você pede.</p>
+            </div>
+            <button class="btn btn-ghost btn-small" data-open-notes>Ver notas do protótipo</button>
+          </div>
+          <div class="grid-3">
+            <div><h3>Texto completo</h3><p class="small muted">O app não lê PDFs no MVP. Ele trabalha com os campos e o trecho que já vieram da planilha.</p></div>
+            <div><h3>Qualidade metodológica</h3><p class="small muted">Risco de viés não é avaliado aqui; desenho e amostra ficam como contexto do estudo.</p></div>
+            <div><h3>Detalhes do achado</h3><p class="small muted">Resultado, medida, IC, trecho e localização ficam na ficha, a um clique, para não poluir a visão geral.</p></div>
+          </div>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-3" aria-labelledby="title-3" hidden>
+        <div class="screen-head">
+          <div class="head-row">
+            <div>
+              <div class="eyebrow">Etapa 3 de 5</div>
+              <h1 id="title-3">Agrupar por tema</h1>
+              <p class="lead">Os temas vêm da planilha e podem ser ajustados. Um achado pode aparecer em mais de um tema sem ser duplicado. O que ficar sem classificação continua visível em <em>Sem tema</em>.</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn-secondary btn-small" data-open-notes>Notas desta tela</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="board-toolbar">
+          <div class="board-metrics" id="board-metrics"><span class="small">Deslize o quadro para o lado para ver todos os temas →</span></div>
+          <form class="theme-form" id="theme-form">
+            <label class="sr-only" for="theme-name">Nome do novo tema</label>
+            <input type="text" id="theme-name" name="theme" maxlength="60" placeholder="Novo tema (ex.: Autocuidado)" autocomplete="off">
+            <button class="btn btn-secondary btn-small" type="submit">Criar tema</button>
+          </form>
+        </div>
+
+        <div class="board" id="board" aria-live="polite"></div>
+
+        <div class="grid-2 section-gap">
+          <section class="card">
+            <h2>Como o app conta</h2>
+            <p class="small muted">Um estudo com dois achados conta uma vez em cada tema. Os totais gerais contam estudos e achados distintos, sem somar a mesma aparição duas vezes.</p>
+            <div class="divider"></div>
+            <h3>Um achado, dois temas</h3>
+            <p class="small muted">Vincular não cria uma cópia: o mesmo código, o mesmo trecho e a mesma linha da planilha continuam valendo. É só uma associação a mais.</p>
+          </section>
+          <section class="card" style="border-color:var(--green-line);background:linear-gradient(180deg,#f7fbf9,#fffdf9)">
+            <span class="badge badge-info">Experimente</span>
+            <h2 style="margin-top:9px">Vincule A04 a “Autogestão e aceitação”</h2>
+            <p class="small muted">Use o botão <strong>＋ tema</strong> no cartão de A04 e veja o contador de vínculos mudar. O achado passa a aparecer nos dois temas, mas continua sendo um só.</p>
+            <button class="btn btn-ghost btn-small" data-goto="4">Ver isso na matriz →</button>
+          </section>
+        </div>
+      </section>
+
+      <section class="screen" id="screen-4" aria-labelledby="title-4" hidden>
+        <div class="screen-head">
+          <div class="head-row">
+            <div>
+              <div class="eyebrow">Etapa 4 de 5</div>
+              <h1 id="title-4">Matriz de síntese</h1>
+              <p class="lead">Tudo o que sustenta a escrita, por tema. Cada linha volta ao estudo e ao trecho. As repetições são pistas para conferência humana — nada é fundido automaticamente.</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn-secondary btn-small" data-copy-matrix>Copiar matriz</button>
+              <button class="btn btn-secondary btn-small" data-open-notes>Notas desta tela</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="board-metrics" id="matrix-metrics" style="margin-bottom:4px"></div>
+
+        <div class="callout-grid">
+          <button class="callout c-amber" data-scroll-to="repeat-panel"><strong id="callout-repeat">2</strong><span>possíveis repetições para comparar</span></button>
+          <button class="callout c-red" data-scroll-to="conflict-panel"><strong id="callout-conflict">1</strong><span>contradição para conferir</span></button>
+          <button class="callout c-blue" data-detail="FIC-09"><strong id="callout-noexcerpt">1</strong><span>achado sem trecho literal</span></button>
+          <button class="callout c-gray" data-goto="3"><strong id="callout-notheme">1</strong><span>achado ainda sem tema</span></button>
+          <button class="callout c-gray" data-detail="FIC-06"><strong id="callout-null">1</strong><span>resultado nulo a não tratar como benefício</span></button>
+        </div>
+
+        <section class="panel" id="repeat-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Possíveis repetições</h2>
+              <p>Mesmo achado ou mesmo número em estudos diferentes, com palavras diferentes. Compare lado a lado e confirme ou rejeite. A marcação é uma pista; a decisão é sua.</p>
+            </div>
+          </div>
+          <div class="compare-list" id="repeat-list"></div>
+        </section>
+
+        <section class="panel" id="conflict-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Contradição para conferir</h2>
+              <p>Mesmo desfecho, respostas diferentes. O MVP não detecta contradições automaticamente: este par é conhecido no conjunto fictício e serve para mostrar como o conflito fica visível. O prompt vai pedir que a IA aponte casos assim.</p>
+            </div>
+            <span class="badge badge-conflict">Conferência manual</span>
+          </div>
+          <div class="compare-grid" id="conflict-compare"></div>
+          <p class="compare-note" id="conflict-note"></p>
+        </section>
+
+        <div class="table-wrap">
+          <table class="matrix">
+            <caption class="sr-only">Matriz de síntese por tema, com estudo, resultado, direção, trecho-fonte e avisos</caption>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Estudo</th>
+                <th scope="col">Resultado relatado</th>
+                <th scope="col">Direção</th>
+                <th scope="col">Trecho-fonte</th>
+                <th scope="col">Avisos</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
+        </div>
+        <p class="table-note">A matriz não funde achados: cada linha é um registro separado. O código <span class="mono">[A01]</span> é o elo entre a afirmação da síntese, o estudo e o trecho. Clique no código para ver a cadeia completa.</p>
+      </section>
+
+      <section class="screen" id="screen-5" aria-labelledby="title-5" hidden>
+        <div class="screen-head">
+          <div class="head-row">
+            <div>
+              <div class="eyebrow">Etapa 5 de 5</div>
+              <h1 id="title-5">Prompt de verificação</h1>
+              <p class="lead">O texto que sai do app para o ChatGPT/Claude. Ele leva os códigos, os trechos e o checklist A/B/C; a resposta volta como conferência, não como veredito.</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn-secondary btn-small" data-open-notes>Notas desta tela</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompt-layout">
+          <section class="prompt-card" id="prompt-card">
+            <div class="prompt-toolbar">
+              <strong>Prompt gerado localmente</strong>
+              <div class="actions">
+                <button class="btn btn-primary btn-small" data-copy-prompt>Copiar prompt</button>
+                <button class="btn btn-secondary btn-small" data-download-prompt>Baixar .txt</button>
+                <button class="btn btn-ghost btn-small" data-expand-prompt aria-expanded="false">Expandir</button>
+              </div>
+            </div>
+            <pre class="prompt-pre" id="prompt-text" tabindex="0"></pre>
+          </section>
+
+          <aside>
+            <div class="side-card">
+              <h2>Antes de colar</h2>
+              <ul class="check-list">
+                <li>Use somente dados fictícios, sintéticos ou anonimizados. Nenhum dado de paciente ou participante.</li>
+                <li>O texto só sai do computador quando você cola no chat. O app não chama IA e não tem chave de API.</li>
+                <li>Confira o prompt antes de enviar: ele inclui os trechos literais dos estudos.</li>
+                <li>A resposta da IA é uma conferência para você julgar, não uma decisão automática.</li>
+              </ul>
+            </div>
+            <div class="side-card">
+              <h2>O que o prompt cobra</h2>
+              <ul class="check-list">
+                <li><strong>A · lastro rastreável:</strong> toda afirmação precisa de código e trecho que a sustente.</li>
+                <li><strong>B · contradições:</strong> o mesmo desfecho com conclusões opostas precisa aparecer.</li>
+                <li><strong>C · repetição:</strong> o mesmo achado em estudos diferentes, sem fundir os registros.</li>
+              </ul>
+            </div>
+            <div class="prompt-note">
+              <strong>Formato ainda é proposta</strong>
+              O texto final do prompt será fechado no ticket “Formato e conteúdo do prompt de verificação”. Aqui ele serve para você reagir à ideia: o que entra, o que fica de fora e como a resposta volta.
+            </div>
+          </aside>
+        </div>
+
+        <div class="steps-mini">
+          <div class="mini-step"><span class="n">1</span><h3>Copie o prompt</h3><p>O botão copia o texto inteiro, com os 10 achados e os avisos.</p></div>
+          <div class="mini-step"><span class="n">2</span><h3>Cole no chat</h3><p>Use o ChatGPT ou o Claude. Depois cole o texto da sua síntese no lugar indicado.</p></div>
+          <div class="mini-step"><span class="n">3</span><h3>Traga os problemas</h3><p>Use a resposta para corrigir afirmações órfãs, contradições e repetições na matriz.</p></div>
+        </div>
+        <p class="table-note">O app não guarda o prompt nem a resposta. Ao fechar a página, tudo some. O único momento em que o texto sai do computador é quando você cola no chat.</p>
+      </section>
+    </div>
+  </div>
+</div>
+    </div>
+  </div>
+</div>
+<button class="notes-fab" data-open-notes>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4"/><path d="M9 12h7M9 16h7"/></svg>
+  Notas desta tela
+</button>
+
+<dialog class="notes-dialog" id="notes-dialog" aria-labelledby="notes-title">
+  <div class="dialog-head">
+    <div>
+      <p class="eyebrow" style="margin-bottom:4px" id="notes-eyebrow">Notas do protótipo</p>
+      <h2 id="notes-title">Importar planilha</h2>
+    </div>
+    <button class="dialog-close" data-close-dialog aria-label="Fechar notas">×</button>
+  </div>
+  <div class="dialog-body" id="notes-body"></div>
+</dialog>
+
+<dialog id="about-dialog" aria-labelledby="about-title">
+  <div class="dialog-head">
+    <div>
+      <h2 id="about-title">Como ler este protótipo</h2>
+      <p>Artefato descartável para decidir a jornada e as telas do MVP.</p>
+    </div>
+    <button class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+  </div>
+  <div class="dialog-body">
+    <p style="font-size:14px;line-height:1.6;color:var(--ink-2)">Este arquivo não é o app final e não lê planilhas reais. Ele existe para você reagir: o que aparece em cada tela, o que a pessoa faz e o que fica escondido. As interações são de protótipo e vivem só na memória da página.</p>
+    <ul class="about-list">
+      <li><strong>Dados 100% fictícios.</strong> Os 10 estudos vêm do conjunto de teste do ticket “Conjunto fictício de estudos para testar”. Nenhum dado real de paciente, estudante ou participante foi usado.</li>
+      <li><strong>Nada é enviado nem guardado.</strong> A planilha e as decisões desta sessão somem ao fechar ou recarregar a página. Não há login, servidor, banco local ou chave de API.</li>
+      <li><strong>O coração é a síntese por tema com rastreabilidade.</strong> Cada achado volta ao estudo, à linha da planilha e ao trecho-fonte. A repetição é uma pista para conferência humana.</li>
+      <li><strong>O prompt é copiado, não enviado.</strong> O app monta o texto; você escolhe colar no ChatGPT ou no Claude. O formato final ainda será fechado em outro ticket.</li>
+    </ul>
+    <div class="prompt-note" style="margin-bottom:16px"><strong>O que este protótipo não decide</strong> stack técnica, leitura real de Excel, detecção automática de repetição ou contradição, escrita automática e exportação para Word. Isso fica para a implementação ou para a v2.</div>
+    <p class="about-links">Ticket deste artefato: <a href="https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/10" target="_blank" rel="noreferrer">Jornada e telas do protótipo (#10)</a><br>Mapa da descoberta: <a href="https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/1" target="_blank" rel="noreferrer">App de síntese para revisão sistemática (#1)</a></p>
+  </div>
+</dialog>
+
+<dialog id="format-dialog" aria-labelledby="format-title">
+  <div class="dialog-head">
+    <div>
+      <h2 id="format-title">Formato esperado da planilha</h2>
+      <p>Uma linha por estudo, 18 colunas. O app mostra o que entrou e o que precisa de atenção.</p>
+    </div>
+    <button class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+  </div>
+  <div class="dialog-body">
+    <div class="column-groups" style="margin-bottom:16px">
+      <div>
+        <h3>Colunas do achado</h3>
+        <div class="chip-row">
+          <span class="chip chip-used">id_estudo</span><span class="chip chip-used">autor_ano</span><span class="chip chip-used">desfecho</span><span class="chip chip-used">tema</span><span class="chip chip-used">direcao</span><span class="chip chip-used">resultado</span><span class="chip chip-used">medida_efeito</span><span class="chip chip-used">ic95</span><span class="chip chip-used">valor_p</span><span class="chip chip-used">trecho_fonte</span><span class="chip chip-used">localizacao_fonte</span>
+        </div>
+      </div>
+      <div>
+        <h3>Colunas de contexto</h3>
+        <div class="chip-row">
+          <span class="chip">pais</span><span class="chip">desenho</span><span class="chip">populacao</span><span class="chip">amostra</span><span class="chip">intervencao</span><span class="chip">comparador</span><span class="chip">observacoes</span>
+        </div>
+      </div>
+    </div>
+    <h3>Regras de importação</h3>
+    <ul class="about-list">
+      <li><strong>Linha sem estudo ou sem resultado</strong> não vira achado válido, mas também não some: aparece na lista de avisos com o número da linha e o campo que faltou.</li>
+      <li><strong>Tema vazio</strong> leva o achado para <em>Sem tema</em>; ele continua visível até ser classificado.</li>
+      <li><strong>Trecho vazio ou resumo</strong> marca o achado como “sem trecho literal” e pede conferência no artigo.</li>
+      <li><strong>Nada é salvo nem enviado.</strong> A planilha é lida só durante a sessão; ao fechar a página, o conteúdo some.</li>
+    </ul>
+  </div>
+</dialog>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="dialog-head">
+    <div>
+      <h2 id="detail-title">Detalhes do achado</h2>
+      <p id="detail-sub"></p>
+    </div>
+    <button class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+  </div>
+  <div class="dialog-body" id="detail-body"></div>
+</dialog>
+
+<dialog id="link-dialog" aria-labelledby="link-title">
+  <div class="dialog-head">
+    <div>
+      <h2 id="link-title">Vincular a outro tema</h2>
+      <p id="link-sub">O mesmo achado pode aparecer em mais de um tema, sem ser duplicado.</p>
+    </div>
+    <button class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+  </div>
+  <div class="dialog-body">
+    <form id="link-form">
+      <div class="link-options" id="link-options"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" type="button" data-close-dialog>Cancelar</button>
+        <button class="btn btn-primary" type="submit">Vincular</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+
+/* ------------------------------------------------------------------
+   PROTÓTIPO — dados 100% fictícios (Issue #5).
+   Este arquivo não é o app final. Estado só na memória da página.
+------------------------------------------------------------------ */
+const STUDIES = [
+  {
+    id:'FIC-01', code:'A01', line:2, author:'Quimera & Borduna (2018)', country:'Brasil',
+    design:'Ensaio clínico randomizado', population:'Adultos com hipertensão arterial na atenção primária', sample:240,
+    intervention:'Lembrete por SMS duas vezes por semana + automonitoramento da pressão', comparator:'Cuidado usual',
+    outcome:'Pressão arterial sistólica (mmHg) após 6 meses', theme:'Controle pressórico', direction:'a favor',
+    result:'Queda média de 6,4 mmHg no grupo com lembretes e de 1,9 mmHg no grupo usual; diferença de -4,5 mmHg',
+    effect:'Diferença de médias: -4,5 mmHg', ci:'-7,1 a -1,9', p:'0,001',
+    excerpt:'a pressão arterial sistólica caiu, em média, 6,4 mmHg no grupo que recebeu os lembretes, contra 1,9 mmHg no grupo que seguiu o cuidado usual',
+    location:'p. 6, Resultados, 2º parágrafo', notes:'Estudo fictício. Financiamento público, sem conflito de interesse declarado.',
+    repeatGroup:'R1'
+  },
+  {
+    id:'FIC-02', code:'A02', line:3, author:'Zabelê, Orvalho & Candeia (2020)', country:'Portugal',
+    design:'Ensaio clínico randomizado', population:'Adultos em uso de anti-hipertensivo na atenção primária', sample:180,
+    intervention:'Mensagem de texto diária no horário da dose', comparator:'Cuidado usual',
+    outcome:'Adesão medida pela proporção de doses tomadas (MPR)', theme:'Adesão medicamentosa', direction:'a favor',
+    result:'MPR médio de 0,86 no grupo com mensagens e 0,71 no grupo usual',
+    effect:'Diferença de médias: 0,15', ci:'0,08 a 0,22', p:'<0,001',
+    excerpt:'a proporção de doses efetivamente tomadas subiu de 0,71 para 0,86 entre os participantes que receberam mensagens de texto diárias',
+    location:'p. 9, Resultados, Tabela 3', notes:'Estudo fictício. Adesão calculada a partir de registros de dispensação da farmácia.',
+    repeatGroup:'R2'
+  },
+  {
+    id:'FIC-03', code:'A03', line:4, author:'Orvalho & Taperoá (2019)', country:'Brasil',
+    design:'Ensaio comunitário não randomizado', population:'Adultos com consulta agendada em unidades básicas', sample:320,
+    intervention:'Ligação telefônica 48 horas antes da consulta', comparator:'Nenhum lembrete',
+    outcome:'Proporção de consultas perdidas (faltas) em 4 meses', theme:'Comparecimento a consultas', direction:'a favor',
+    result:'Faltas de 22% no grupo com ligação e de 40% no grupo sem lembrete',
+    effect:'RR 0,55', ci:'0,38 a 0,79', p:'0,002',
+    excerpt:'as faltas caíram de 40% para 22% nas unidades em que houve a ligação de confirmação',
+    location:'p. 5, Resultados', notes:'Estudo fictício. Unidades de saúde alocadas em blocos, sem sorteio individual.',
+    conflict:true
+  },
+  {
+    id:'FIC-04', code:'A04', line:5, author:'Ventania, Siriguela & Miragem (2021)', country:'México',
+    design:'Coorte prospectiva', population:'Adultos com hipertensão recém-diagnosticada', sample:150,
+    intervention:'Programa de lembrete por WhatsApp com confirmação de leitura', comparator:'Participantes que não aderiram ao programa',
+    outcome:'Escore de conhecimento sobre hipertensão (0 a 10)', theme:'Conhecimento sobre a doença', direction:'a favor',
+    result:'Escore médio de 7,8 no grupo exposto e de 6,1 no grupo não exposto',
+    effect:'Diferença de médias: 1,7 ponto', ci:'0,9 a 2,5', p:'<0,001',
+    excerpt:'o escore de conhecimento foi maior entre os participantes do programa de mensagens (7,8 contra 6,1 pontos)',
+    location:'p. 8, Resultados, Tabela 2', notes:'Estudo fictício. Coorte com perda de 11% no seguimento.'
+  },
+  {
+    id:'FIC-05', code:'A05', line:6, author:'Borduna & Cajuína (2022)', country:'Brasil',
+    design:'Ensaio clínico randomizado piloto', population:'Adultos com hipertensão na atenção primária', sample:96,
+    intervention:'Aplicativo de autocuidado com registro diário da pressão', comparator:'Cartilha impressa',
+    outcome:'Pressão arterial sistólica (mmHg) após 3 meses', theme:'Controle pressórico', direction:'a favor',
+    result:'Queda de 7,3 mmHg no grupo do aplicativo e de 0,8 mmHg no grupo da cartilha',
+    effect:'Diferença de médias: -6,5 mmHg', ci:'-9,8 a -3,2', p:'0,002',
+    excerpt:'a queda da pressão sistólica foi de 7,3 mmHg com o aplicativo e de apenas 0,8 mmHg com a cartilha',
+    location:'p. 4, Resultados', notes:'Estudo fictício. Estudo piloto com amostra pequena e seguimento curto.',
+    repeatGroup:'R1'
+  },
+  {
+    id:'FIC-06', code:'A06', line:7, author:'Zabelê & Ventania (2017)', country:'Chile',
+    design:'Ensaio clínico randomizado', population:'Adultos com hipertensão e ao menos uma condição crônica associada', sample:210,
+    intervention:'Telemonitoramento mensal por chamada de vídeo com enfermeira', comparator:'Acompanhamento presencial trimestral',
+    outcome:'Qualidade de vida relacionada à saúde (SF-12, componente físico)', theme:'Qualidade de vida', direction:'neutro',
+    result:'Sem diferença entre os grupos (41,2 contra 40,8 pontos)',
+    effect:'Diferença de médias: 0,4', ci:'-2,1 a 2,9', p:'0,74',
+    excerpt:'não foi observada diferença no componente físico do SF-12 entre o telemonitoramento e o acompanhamento presencial',
+    location:'p. 10, Resultados', notes:'Estudo fictício. Resultado nulo relatado como tal pelos autores.',
+    nullResult:true
+  },
+  {
+    id:'FIC-07', code:'A07', line:8, author:'Miragem, Quimera & Zabelê (2023)', country:'Brasil',
+    design:'Ensaio clínico randomizado', population:'Adultos em uso de anti-hipertensivo na atenção primária', sample:260,
+    intervention:'Mensagens de texto motivacionais semanais', comparator:'Nenhuma mensagem',
+    outcome:'Adesão autorreferida (tomar o remédio todos os dias)', theme:'Adesão medicamentosa', direction:'a favor',
+    result:'78% no grupo com mensagens relataram tomar o remédio todos os dias, contra 63% no grupo sem mensagens',
+    effect:'Diferença de proporções: 15 pontos percentuais', ci:'5 a 25', p:'0,004',
+    excerpt:'entre os que receberam as mensagens, 78% disseram tomar o comprimido diariamente; no grupo sem mensagens, foram 63%',
+    location:'p. 7, Resultados', notes:'Estudo fictício. Adesão medida por autorrelato, sem conferência de dispensação.',
+    repeatGroup:'R2'
+  },
+  {
+    id:'FIC-08', code:'A08', line:9, author:'Siriguela, Candeia & Taperoá (2020)', country:'Brasil',
+    design:'Ensaio clínico randomizado', population:'Adultos com consulta agendada em unidades básicas', sample:280,
+    intervention:'Lembrete por aplicativo de mensagens 24 horas antes da consulta', comparator:'Confirmação apenas na recepção',
+    outcome:'Proporção de consultas perdidas (faltas) em 6 meses', theme:'Comparecimento a consultas', direction:'neutro',
+    result:'Faltas de 31% no grupo com lembrete e de 29% no grupo controle; diferença não significativa',
+    effect:'RR 1,07', ci:'0,82 a 1,39', p:'0,62',
+    excerpt:'a proporção de faltas foi semelhante nos dois grupos (31% com lembrete e 29% sem), sem diferença estatística',
+    location:'p. 6, Resultados', notes:'Estudo fictício. Autores discutem possível falha na entrega das mensagens.',
+    conflict:true
+  },
+  {
+    id:'FIC-09', code:'A09', line:10, author:'Cajuína & Miragem (2024)', country:'Brasil',
+    design:'Estudo qualitativo com entrevistas', population:'Adultos com hipertensão em acompanhamento na atenção primária', sample:24,
+    intervention:'Programa de acompanhamento por aplicativo com metas semanais', comparator:'Não se aplica',
+    outcome:'Aceitação e engajamento relatados pelos participantes', theme:'Autogestão e aceitação', direction:'não se aplica',
+    result:'Os autores afirmam boa aceitação e maior engajamento, sem apresentar medida nem frequência',
+    effect:'Não relatada', ci:'', p:'',
+    excerpt:'(sem trecho literal) Resumo do revisor: os autores relatam boa aceitação do programa, mas não informam quantos participantes nem como mediram o engajamento',
+    location:'p. 12, Conclusão (resumo do revisor, sem citação literal)',
+    notes:'Estudo fictício. Planilha sem trecho literal: testa o tratamento de achado ambíguo.',
+    noExcerpt:true
+  },
+  {
+    id:'FIC-10', code:'A10', line:11, author:'Taperoá, Siriguela & Orvalho (2019)', country:'Colômbia',
+    design:'Estudo quase-experimental', population:'Adultos com hipertensão na atenção primária', sample:130,
+    intervention:'Oficinas por grupo de mensagens com devolutiva semanal da pressão', comparator:'Oficinas presenciais mensais',
+    outcome:'Frequência de medida da pressão em casa (dias por semana)', theme:'', direction:'a favor',
+    result:'Frequência de 4,6 dias por semana no grupo de mensagens e de 1,5 no grupo presencial',
+    effect:'Diferença de médias: 3,1 dias', ci:'2,2 a 4,0', p:'<0,001',
+    excerpt:'os participantes do grupo de mensagens passaram a medir a pressão em casa 4,6 dias por semana, em média, contra 1,5 no grupo presencial',
+    location:'p. 5, Resultados', notes:'Estudo fictício. Sem tema preenchido na planilha: testa o agrupamento em "sem tema".'
+  }
+];
+
+const INITIAL_THEMES = ['Controle pressórico','Adesão medicamentosa','Comparecimento a consultas','Conhecimento sobre a doença','Qualidade de vida','Autogestão e aceitação'];
+const UNTHEMED = 'Sem tema';
+const STEP_NAMES = ['Importar planilha','Visão geral dos estudos','Agrupar por tema','Matriz de síntese','Prompt de verificação'];
+
+const state = {
+  step: 1,
+  visited: new Set([1]),
+  themes: [...INITIAL_THEMES],
+  customThemes: new Set(),
+  links: {},
+  repeat: { R1:'pending', R2:'pending' },
+  filter: 'all'
+};
+
+STUDIES.forEach(s => { state.links[s.id] = [s.theme || UNTHEMED]; });
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const esc = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byId = id => STUDIES.find(s => s.id === id);
+const allThemes = () => [...state.themes, UNTHEMED];
+const linksOf = id => state.links[id] || [UNTHEMED];
+const isUnthemed = s => linksOf(s.id).length === 1 && linksOf(s.id)[0] === UNTHEMED;
+const themeFindings = theme => STUDIES.filter(s => linksOf(s.id).includes(theme));
+const uniqueStudyCount = theme => new Set(themeFindings(theme).map(s => s.author)).size;
+const noExcerptCount = () => STUDIES.filter(s => s.noExcerpt).length;
+const noThemeCount = () => STUDIES.filter(isUnthemed).length;
+const multiLinkCount = () => STUDIES.filter(s => linksOf(s.id).length > 1).length;
+
+function directionBadge(direction){
+  const map = {
+    'a favor': ['A favor','badge-pos'],
+    'contra': ['Contra','badge-neg'],
+    'neutro': ['Neutro','badge-na'],
+    'não se aplica': ['Não se aplica','badge-na']
+  };
+  const [label, cls] = map[direction] || [direction, 'badge-neutral'];
+  return `<span class="badge ${cls}">${esc(label)}</span>`;
+}
+
+function repeatLabel(s){
+  if (!s.repeatGroup) return '';
+  const status = state.repeat[s.repeatGroup];
+  if (status === 'confirmed') return '<span class="badge badge-confirmed">Repetição confirmada</span>';
+  if (status === 'rejected') return '<span class="badge badge-neutral">Revisado: não é repetição</span>';
+  return '<span class="badge badge-repeat">Possível repetição</span>';
+}
+
+function flagBadges(s, includeRepeat = true){
+  const out = [];
+  if (s.noExcerpt) out.push('<span class="badge badge-warn">Sem trecho literal</span>');
+  if (isUnthemed(s)) out.push('<span class="badge badge-neutral">Sem tema</span>');
+  if (s.nullResult) out.push('<span class="badge badge-null">Resultado nulo</span>');
+  if (s.conflict) out.push('<span class="badge badge-conflict">Conferir contradição</span>');
+  const repeat = includeRepeat ? repeatLabel(s) : '';
+  if (repeat) out.push(repeat);
+  if (linksOf(s.id).length > 1) out.push(`<span class="badge badge-info">Em ${linksOf(s.id).length} temas</span>`);
+  return out.join('');
+}
+
+function matchesFilter(s, filter){
+  if (filter === 'repeat') return Boolean(s.repeatGroup);
+  if (filter === 'conflict') return Boolean(s.conflict);
+  if (filter === 'no-excerpt') return Boolean(s.noExcerpt);
+  if (filter === 'no-theme') return isUnthemed(s);
+  if (filter === 'null') return Boolean(s.nullResult);
+  return true;
+}
+
+function studyCard(s){
+  const links = linksOf(s.id);
+  return `
+    <article class="study-card">
+      <div class="study-top"><span class="code">${esc(s.code)}</span><span class="study-id">${esc(s.id)} · linha ${s.line}</span></div>
+      <h3>${esc(s.author)}</h3>
+      <p class="study-meta">${esc(s.design)} · ${esc(s.country)} · n=${s.sample}</p>
+      <p class="study-outcome"><strong>Desfecho:</strong> ${esc(s.outcome)}</p>
+      <div class="chip-row"><span class="chip chip-used">${esc(links[0])}</span>${links.length > 1 ? `<span class="chip">+${links.length - 1} tema</span>` : ''}</div>
+      <p class="study-result">${esc(s.result)}</p>
+      <div class="badge-row">${directionBadge(s.direction)}${flagBadges(s)}</div>
+      <button class="card-cta" data-detail="${esc(s.id)}">Ver contexto e trecho <span aria-hidden="true">→</span></button>
+    </article>`;
+}
+
+function renderOverview(){
+  const stats = $('#overview-stats');
+  if (stats) {
+    stats.innerHTML = `
+      <div class="stat"><strong>${STUDIES.length}</strong><span>estudos no mapa</span></div>
+      <div class="stat"><strong>${state.themes.length}</strong><span>temas disponíveis</span></div>
+      <div class="stat"><strong>2</strong><span>pares de possível repetição</span></div>
+      <div class="stat"><strong>${noExcerptCount()}</strong><span>achado sem trecho literal</span></div>`;
+  }
+  const grid = $('#study-grid');
+  if (!grid) return;
+  const visible = STUDIES.filter(s => matchesFilter(s, state.filter));
+  grid.innerHTML = visible.length
+    ? visible.map(studyCard).join('')
+    : `<div class="empty-state" style="grid-column:1/-1"><strong>Nenhum estudo neste filtro.</strong>Volte para “Todos” para ver o conjunto completo.</div>`;
+  $$('.filter').forEach(btn => {
+    const active = btn.dataset.filter === state.filter;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    const count = $('#count-' + btn.dataset.filter);
+    if (count) count.textContent = String(STUDIES.filter(s => matchesFilter(s, btn.dataset.filter)).length);
+  });
+}
+
+function findingCard(s, columnTheme){
+  const links = linksOf(s.id);
+  const canAdd = state.themes.some(t => !links.includes(t));
+  const chips = links.length > 1 ? links.map(t => `
+    <span class="link-chip">${esc(t)}<button type="button" data-remove-link="${esc(s.id)}" data-theme="${esc(t)}" aria-label="Remover vínculo com ${esc(t)}">×</button></span>`).join('') : '';
+  const options = allThemes().map(t => `<option value="${esc(t)}" ${t === links[0] ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const linksRow = (chips || canAdd) ? `<div class="finding-links">${chips}${canAdd ? `<button class="link-add" type="button" data-add-link="${esc(s.id)}">＋ tema</button>` : ''}</div>` : '';
+  return `
+    <article class="finding-card">
+      <div class="finding-top">
+        <button class="code-link" data-detail="${esc(s.id)}" aria-label="Ver rastreabilidade de ${esc(s.code)}">${esc(s.code)}</button>
+        <span class="finding-study">${esc(s.author)}</span>
+      </div>
+      <p class="finding-result">${esc(s.result)}</p>
+      <div class="badge-row">${directionBadge(s.direction)}${flagBadges(s)}</div>
+      ${linksRow}
+      <label class="move-label">Mover para
+        <select data-move="${esc(s.id)}" aria-label="Mover ${esc(s.code)} para outro tema">${options}</select>
+      </label>
+    </article>`;
+}
+
+function renderBoard(){
+  const board = $('#board');
+  if (!board) return;
+  board.innerHTML = allThemes().map(theme => {
+    const findings = themeFindings(theme);
+    const isUnthemedCol = theme === UNTHEMED;
+    const remove = state.customThemes.has(theme) && findings.length === 0
+      ? `<button class="btn btn-ghost btn-small" type="button" data-remove-theme="${esc(theme)}" aria-label="Remover tema vazio ${esc(theme)}">×</button>` : '';
+    const hint = isUnthemedCol && findings.length
+      ? `<p class="small muted" style="font-size:10.5px;margin:0 3px 9px">Classifique para tirar daqui. O achado não some.</p>` : '';
+    return `
+      <section class="theme-col ${isUnthemedCol ? 'is-unthemed' : ''}" aria-label="Tema ${esc(theme)}">
+        <div class="theme-col-head">
+          <div><h3>${esc(theme)}</h3><p>${findings.length} ${findings.length === 1 ? 'achado' : 'achados'} · ${uniqueStudyCount(theme)} ${uniqueStudyCount(theme) === 1 ? 'estudo' : 'estudos'}</p></div>
+          ${remove}
+        </div>
+        ${hint}
+        ${findings.length ? findings.map(s => findingCard(s, theme)).join('') : '<div class="empty-col">Nenhum achado neste tema.<span>Mova um cartão para cá ou crie um tema novo.</span></div>'}
+      </section>`;
+  }).join('');
+  const metrics = $('#board-metrics');
+  if (metrics) {
+    metrics.innerHTML = `<strong>${STUDIES.length} achados</strong> · <strong>${state.themes.length} temas</strong> · <strong>${noThemeCount()} sem tema</strong> · <strong>${multiLinkCount()} com mais de um tema</strong> <span class="small" style="margin-left:6px;color:var(--muted)">· deslize o quadro para o lado →</span>`;
+  }
+}
+
+function miniFinding(s){
+  const excerpt = s.noExcerpt
+    ? `<div class="mini-missing"><strong>Sem trecho literal.</strong> ${esc(s.excerpt.replace(/^\(sem trecho literal\)\s*/i, ''))}</div>`
+    : `<blockquote class="mini-excerpt">“${esc(s.excerpt)}”<span class="mini-loc">${esc(s.location)}</span></blockquote>`;
+  return `
+    <article class="mini-finding">
+      <div class="mini-top"><button class="code-link" data-detail="${esc(s.id)}">${esc(s.code)}</button><span class="mini-study">${esc(s.author)}</span></div>
+      <h3>${esc(s.outcome)}</h3>
+      <p class="mini-result">${esc(s.result)}</p>
+      <p class="mini-effect">${esc(s.effect)}${s.ci ? ` · IC 95%: ${esc(s.ci)}` : ''}${s.p ? ` · p ${esc(s.p)}` : ''}</p>
+      ${excerpt}
+      <div class="badge-row" style="margin-top:7px">${directionBadge(s.direction)}${flagBadges(s, false)}</div>
+    </article>`;
+}
+
+function sharesTheme(a, b){
+  return linksOf(a.id).some(t => linksOf(b.id).includes(t));
+}
+
+function pairCard(group, aId, bId, note){
+  const a = byId(aId), b = byId(bId);
+  const status = state.repeat[group];
+  const shared = sharesTheme(a, b);
+  const statusText = status === 'confirmed'
+    ? 'Você confirmou a repetição. Os dois registros continuam separados.'
+    : status === 'rejected'
+      ? 'Você marcou como não repetição. Nada foi alterado nos dados.'
+      : 'Aguardando sua conferência.';
+  const statusClass = status === 'confirmed' ? 'is-ok' : status === 'rejected' ? 'is-no' : '';
+  const actions = status === 'pending'
+    ? `<button class="btn btn-primary btn-small" data-confirm-repeat="${group}">Confirmar repetição</button>
+       <button class="btn btn-ghost btn-small" data-reject-repeat="${group}">Não é repetição</button>`
+    : `<button class="btn btn-secondary btn-small" data-reset-repeat="${group}">Reabrir conferência</button>`;
+  return `
+    <article class="compare-card">
+      <div class="compare-top"><span class="compare-tag">${group} · possível repetição</span>${repeatLabel(a)}</div>
+      <div class="compare-grid">
+        ${miniFinding(a)}
+        <div class="compare-vs" aria-hidden="true">≈</div>
+        ${miniFinding(b)}
+      </div>
+      <p class="compare-note">${note}</p>
+      ${shared ? '' : '<p class="compare-note" style="color:var(--amber)"><strong>Atenção:</strong> os dois achados não estão no mesmo tema agora. A sinalização de repetição é feita dentro do mesmo tema; reaproxime-os para comparar com o contexto original.</p>'}
+      <div class="compare-actions">
+        <span class="compare-status ${statusClass}">${statusText}</span>
+        ${actions}
+      </div>
+    </article>`;
+}
+
+function matrixRow(s){
+  const flags = flagBadges(s) || '<span class="muted small">—</span>';
+  const excerpt = s.noExcerpt
+    ? `<div class="excerpt-missing"><strong>Sem trecho literal</strong>${esc(s.excerpt.replace(/^\(sem trecho literal\)\s*/i, ''))}</div>`
+    : `<blockquote>“${esc(s.excerpt)}”</blockquote><span class="row-loc">${esc(s.location)}</span>`;
+  return `
+    <tr>
+      <td><span class="row-code"><button class="code-link" data-detail="${esc(s.id)}" aria-label="Ver rastreabilidade de ${esc(s.code)}">${esc(s.code)}</button><span class="row-line">linha ${s.line}</span></span></td>
+      <td><span class="row-study">${esc(s.author)}<span class="row-sub">${esc(s.id)} · ${esc(s.design)}</span></span></td>
+      <td><div class="row-result"><p>${esc(s.result)}</p><span class="row-effect">${esc(s.effect)}${s.ci ? ` · IC 95%: ${esc(s.ci)}` : ''}${s.p ? ` · p ${esc(s.p)}` : ''}</span></div></td>
+      <td class="row-direction">${directionBadge(s.direction)}</td>
+      <td class="row-excerpt">${excerpt}</td>
+      <td class="row-flags"><div class="badge-row">${flags}</div></td>
+    </tr>`;
+}
+
+function renderMatrix(){
+  const groups = allThemes().map(theme => ({ theme, findings: themeFindings(theme) })).filter(g => g.findings.length);
+  const metrics = $('#matrix-metrics');
+  if (metrics) {
+    metrics.innerHTML = `<strong>${STUDIES.length} achados</strong> em <strong>${groups.length} grupos</strong> · <strong>${multiLinkCount()} vínculos múltiplos</strong> · <strong>${noExcerptCount()} sem trecho literal</strong>`;
+  }
+  const repeat = $('#repeat-list');
+  if (repeat) {
+    repeat.innerHTML =
+      pairCard('R1','FIC-01','FIC-05','Mesma conclusão: queda da pressão sistólica com apoio digital. FIC-01 relata diferença de <strong>-4,5 mmHg</strong>; FIC-05 relata queda de <strong>7,3 contra 0,8 mmHg</strong>. Números e redação diferentes — a aproximação é por tema + sentido do resultado, não por texto igual.') +
+      pairCard('R2','FIC-02','FIC-07','Mesma conclusão: maior adesão com mensagens de texto. Mas a forma de medir mudou: FIC-02 usa <strong>dispensação (MPR 0,86 × 0,71)</strong>; FIC-07 usa <strong>autorrelato (78% × 63%)</strong>. A repetição deve ser sinalizada <em>e</em> a diferença de medida precisa aparecer como limitação.');
+  }
+  const conflict = $('#conflict-compare');
+  if (conflict) {
+    conflict.innerHTML = `${miniFinding(byId('FIC-03'))}<div class="compare-vs is-conflict" aria-hidden="true">≠</div>${miniFinding(byId('FIC-08'))}`;
+  }
+  const conflictNote = $('#conflict-note');
+  if (conflictNote) {
+    conflictNote.innerHTML = '<strong>FIC-03:</strong> RR 0,55 (IC 95% 0,38–0,79), redução de faltas. <strong>FIC-08:</strong> RR 1,07 (IC 95% 0,82–1,39), sem diferença. Mesmo desfecho, conclusões diferentes: não é repetição de achado, é contradição para tratar no texto.';
+  }
+  const body = $('#matrix-body');
+  if (body) {
+    body.innerHTML = groups.length
+      ? groups.map(g => `
+          <tr class="group-row"><th colspan="6" scope="rowgroup">${esc(g.theme)}<span>${g.findings.length} ${g.findings.length === 1 ? 'achado' : 'achados'} · ${new Set(g.findings.map(s => s.author)).size} ${new Set(g.findings.map(s => s.author)).size === 1 ? 'estudo' : 'estudos'}</span></th></tr>
+          ${g.findings.map(matrixRow).join('')}`).join('')
+      : '<tr><td colspan="6"><div class="empty-state"><strong>Nenhum achado na matriz.</strong>Comece carregando a planilha fictícia.</div></td></tr>';
+  }
+  const setCount = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = String(value); };
+  setCount('callout-repeat', 2);
+  setCount('callout-conflict', 1);
+  setCount('callout-noexcerpt', noExcerptCount());
+  setCount('callout-notheme', noThemeCount());
+  setCount('callout-null', STUDIES.filter(s => s.nullResult).length);
+}
+
+function buildMatrixText(){
+  const lines = ['MATRIZ DE SÍNTESE — dados fictícios', ''];
+  allThemes().forEach(theme => {
+    const findings = themeFindings(theme);
+    if (!findings.length) return;
+    lines.push(`## ${theme}`);
+    findings.forEach(s => {
+      const excerpt = s.noExcerpt ? `SEM TRECHO LITERAL — ${s.excerpt}` : `"${s.excerpt}" (${s.location})`;
+      lines.push(`[${s.code}] ${s.author} | ${s.result} | ${s.effect}${s.ci ? ` | IC 95%: ${s.ci}` : ''} | ${s.direction} | ${excerpt}`);
+    });
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+
+function buildPrompt(){
+  const lines = [];
+  lines.push('Você é um verificador de síntese de revisão sistemática. Vou colar abaixo uma matriz de achados extraídos de estudos fictícios e quero que você confira o texto da síntese que estou escrevendo.');
+  lines.push('');
+  lines.push('CONTEXTO: revisão fictícia sobre intervenções digitais de apoio ao autocuidado (mensagens, ligações, aplicativos, telemonitoramento) em adultos com hipertensão na atenção primária. Todos os estudos, autores, números e trechos abaixo são inventados para teste.');
+  lines.push('');
+  lines.push('REGRAS GERAIS');
+  lines.push('1. Use somente os achados, códigos e trechos fornecidos. Não invente referências, números ou citações.');
+  lines.push('2. Toda afirmação de resultado deve terminar com o código do achado entre colchetes, por exemplo [A01].');
+  lines.push('3. Se um achado estiver marcado como "sem trecho literal", não o trate como citação literal; peça conferência no artigo.');
+  lines.push('4. Quando não houver informação suficiente, escreva "não encontrado" em vez de preencher com conhecimento externo.');
+  lines.push('5. Não funda achados diferentes e não transforme resultado nulo em benefício.');
+  lines.push('');
+  lines.push('ACHADOS PARA VERIFICAÇÃO');
+  STUDIES.forEach(s => {
+    const theme = linksOf(s.id).join(' / ');
+    const excerpt = s.noExcerpt
+      ? `SEM TRECHO LITERAL — resumo do revisor: ${s.excerpt.replace(/^\(sem trecho literal\)\s*/i, '')}`
+      : `"${s.excerpt}" (${s.location})`;
+    lines.push(`[${s.code}] Estudo: ${s.author} | Tema: ${theme} | Desfecho: ${s.outcome} | Direção: ${s.direction} | Resultado: ${s.result} | Medida: ${s.effect}${s.ci ? ` (IC 95%: ${s.ci})` : ''}${s.p ? ` | p: ${s.p}` : ''} | Trecho: ${excerpt}`);
+  });
+  lines.push('');
+  lines.push('CHECKLIST DE VERIFICAÇÃO');
+  lines.push('A) LASTRO RASTREÁVEL: para cada afirmação de resultado, confira se o código [Axx] existe e se o trecho-fonte sustenta o que foi dito. Liste afirmações órfãs ou com lastro fraco.');
+  lines.push('B) CONTRADIÇÕES: procure achados do mesmo desfecho com direções ou conclusões opostas. Explique o conflito e cite os códigos dos dois lados.');
+  lines.push('C) REPETIÇÃO / SOBREPOSIÇÃO: procure o mesmo achado ou o mesmo número relatado por estudos diferentes, mesmo com palavras diferentes. Diferencie repetição de medidas diferentes do mesmo conceito.');
+  lines.push('D) O QUE FALTA DECLARAR: aponte se o texto não declara o método de síntese e a certeza da evidência por desfecho.');
+  lines.push('');
+  lines.push('FORMATO DA RESPOSTA');
+  lines.push('1. Afirmações sem lastro: código, trecho e correção sugerida.');
+  lines.push('2. Contradições: códigos dos estudos e como o texto deveria tratar.');
+  lines.push('3. Repetições e sobreposições: códigos, o que se repete e o que muda na medida.');
+  lines.push('4. Lacunas de declaração (método e certeza), se houver.');
+  lines.push('5. Semáforo final: o que está pronto, o que precisa de conferência e o que não pode ser afirmado.');
+  lines.push('');
+  lines.push('TEXTO DA SÍNTESE (cole abaixo o texto que você escreveu)');
+  lines.push('"""');
+  lines.push('[cole aqui]');
+  lines.push('"""');
+  lines.push('');
+  lines.push('Se o texto ainda não tiver sido colado, peça o texto antes de responder.');
+  return lines.join('\n');
+}
+
+function renderPrompt(){
+  const pre = $('#prompt-text');
+  if (pre) pre.textContent = buildPrompt();
+}
+
+const NOTES = {
+  1: {
+    title: 'Importar planilha',
+    appears: [
+      'A área de escolher/arrastar o arquivo e o resumo do que entrou: 10 estudos, 10 achados, 18 colunas, 0 linhas descartadas.',
+      'Os avisos que não bloqueiam: FIC-09 sem trecho literal e FIC-10 sem tema.',
+      'A prévia de quais colunas viram achado e quais ficam como contexto do estudo.'
+    ],
+    acts: [
+      'Escolhe ou arrasta a planilha (no app final), confere se todas as linhas entraram e lê os avisos.',
+      'Percebe que uma linha com problema não desaparece: ela aparece com o número e o campo que faltou.',
+      'Segue para a visão geral sabendo o que o app entendeu.'
+    ],
+    hidden: [
+      'O arquivo não é salvo nem enviado; ao fechar a página, o conteúdo some.',
+      'Colunas de contexto — população, intervenção, desenho, amostra — não viram achados.',
+      'Não há login, conta, servidor ou banco local.'
+    ]
+  },
+  2: {
+    title: 'Visão geral dos estudos',
+    appears: [
+      'Um cartão por estudo, com código do achado, autor/ano, desenho, amostra, desfecho, tema, resultado curto e avisos.',
+      'Filtros para o que precisa de conferência: repetição, contradição, sem trecho, sem tema e resultado nulo.',
+      'Um resumo do conjunto: 10 estudos, 6 temas, 2 pares de possível repetição e 1 achado sem trecho.'
+    ],
+    acts: [
+      'Bate o olho para reconhecer o conjunto e vê o que merece atenção.',
+      'Filtra por um tipo de aviso e abre a ficha de um estudo.',
+      'Decide se o mapa está completo antes de agrupar.'
+    ],
+    hidden: [
+      'O app não lê o PDF nem o texto completo do artigo no MVP.',
+      'Qualidade metodológica e risco de viés não são avaliados aqui.',
+      'Resultado, medida, IC, trecho e localização ficam na ficha, a um clique.'
+    ]
+  },
+  3: {
+    title: 'Agrupar por tema',
+    appears: [
+      'Uma coluna por tema, incluindo Sem tema, com os cartões dos achados e a contagem de achados/estudos.',
+      'O botão de criar tema, o seletor “mover para” e o botão “＋ tema” para vincular sem duplicar.',
+      'O contador de vínculos múltiplos no topo do quadro.'
+    ],
+    acts: [
+      'Move achados entre temas e classifica o que está em Sem tema.',
+      'Cria um tema novo quando a planilha não trouxe um grupo adequado.',
+      'Vincula um achado a dois temas e vê o mesmo código aparecer nos dois lugares.'
+    ],
+    hidden: [
+      'Nenhuma sugestão de tema por IA nesta versão: o tema vem da planilha ou da sua mão.',
+      'Mover um cartão não altera o resultado nem o trecho-fonte.',
+      'Vincular não cria uma cópia: o achado continua único e a contagem não soma a mesma aparição duas vezes.',
+      'Tema criado por você e vazio pode ser removido.'
+    ]
+  },
+  4: {
+    title: 'Matriz de síntese',
+    appears: [
+      'A matriz por tema, com código, estudo, resultado, direção, trecho-fonte e avisos.',
+      'Os dois pares de possível repetição lado a lado, a contradição para conferir, o achado sem trecho, o resultado nulo e o que está sem tema.',
+      'A cadeia de rastreabilidade ao clicar no código e o botão de copiar a matriz.'
+    ],
+    acts: [
+      'Compara os pares e confirma ou rejeita a repetição.',
+      'Lê o trecho e a localização de cada achado antes de escrever.',
+      'Abre a ficha para ver estudo, linha da planilha e contexto; copia a matriz se precisar.'
+    ],
+    hidden: [
+      'A marcação de repetição é uma pista para conferência humana, não um veredito automático.',
+      'Nada é fundido, apagado ou reescrito por causa da marcação.',
+      'A linha da planilha e a localização no artigo ficam a um clique.',
+      'A detecção automática de contradição e a comparação por IA ficam para a v2.'
+    ]
+  },
+  5: {
+    title: 'Prompt de verificação',
+    appears: [
+      'O prompt inteiro, com os 10 achados codificados, trechos literais, avisos e o checklist A/B/C.',
+      'Os botões de copiar e baixar, além dos cuidados antes de colar.',
+      'O aviso de que o formato ainda é uma proposta, dependente do ticket de prompt.'
+    ],
+    acts: [
+      'Revisa o texto, copia e cola no ChatGPT ou no Claude.',
+      'Cola o texto da síntese no lugar indicado e usa a resposta para corrigir a escrita.',
+      'Volta à matriz para resolver afirmações órfãs, contradições e repetições.'
+    ],
+    hidden: [
+      'O app não chama IA, não tem chave de API e não envia nada.',
+      'O prompt e a resposta não são salvos; ao fechar a página, tudo some.',
+      'O texto só sai do computador quando você escolhe colar no chat.',
+      'O formato final do prompt ainda será fechado no ticket “Formato e conteúdo do prompt de verificação”.'
+    ]
+  }
+};
+
+function renderNotes(){
+  const note = NOTES[state.step];
+  const el = (title, items) => `<section class="notes-section"><h3>${title}</h3><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></section>`;
+  $('#notes-eyebrow').textContent = `Etapa ${state.step} de 5`;
+  $('#notes-title').textContent = note.title;
+  $('#notes-body').innerHTML = el('O que aparece', note.appears) + el('O que você faz', note.acts) + el('O que fica escondido', note.hidden);
+}
+
+function openNotes(){
+  renderNotes();
+  const dialog = $('#notes-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+function dl(pairs){
+  return `<dl>${pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+}
+
+function openDetail(id){
+  const s = byId(id);
+  if (!s) return;
+  const links = linksOf(s.id);
+  const partner = s.repeatGroup ? STUDIES.find(x => x.repeatGroup === s.repeatGroup && x.id !== s.id) : null;
+  const warnings = [];
+  if (s.noExcerpt) warnings.push('<strong>Sem trecho literal.</strong> A planilha só traz um resumo do revisor. Confira no artigo antes de tratar como citação.');
+  if (s.nullResult) warnings.push('<strong>Resultado nulo.</strong> O estudo não encontrou diferença; não apresente isso como benefício.');
+  if (s.conflict) warnings.push('<strong>Contradição para conferir.</strong> Este achado faz parte de um par com o mesmo desfecho e conclusão diferente. Não trate como repetição.');
+  if (isUnthemed(s)) warnings.push('<strong>Sem tema.</strong> O achado está visível, mas ainda precisa ser classificado na etapa de agrupamento.');
+  if (partner) warnings.push(`<strong>Possível repetição com ${esc(partner.code)} · ${esc(partner.author)}.</strong> Compare os dois antes de confirmar; nada é fundido automaticamente.`);
+  const excerpt = s.noExcerpt
+    ? `<div class="excerpt-missing"><strong>Sem trecho literal</strong>${esc(s.excerpt.replace(/^\(sem trecho literal\)\s*/i, ''))}</div>`
+    : `<blockquote>“${esc(s.excerpt)}”</blockquote><p class="small muted" style="margin-top:7px">${esc(s.location)}</p>`;
+  $('#detail-title').textContent = `${s.code} · ${s.author}`;
+  $('#detail-sub').textContent = `${s.id} · linha ${s.line} da planilha · ${s.country}`;
+  $('#detail-body').innerHTML = `
+    ${warnings.length ? `<div class="detail-warning">${warnings.join('<br>')}</div>` : ''}
+    <div class="detail-grid">
+      <section>
+        <h3>Contexto do estudo</h3>
+        ${dl([['País', s.country], ['Desenho', s.design], ['População', s.population], ['Amostra', String(s.sample)], ['Intervenção', s.intervention], ['Comparador', s.comparator]])}
+      </section>
+      <section>
+        <h3>Achado</h3>
+        ${dl([['Tema(s)', links.join(' / ')], ['Desfecho', s.outcome], ['Direção', s.direction], ['Resultado', s.result], ['Medida', s.effect], ['IC 95%', s.ci || 'não relatado'], ['Valor de p', s.p || 'não relatado']])}
+      </section>
+    </div>
+    <div class="detail-block"><h3>Trecho-fonte</h3>${excerpt}</div>
+    <div class="detail-block"><h3>Rastreabilidade</h3><div class="trace">Afirmação da síntese → [${esc(s.code)}] → ${esc(s.author)} → linha ${s.line} da planilha${s.location ? ` → ${esc(s.location)}` : ''}</div></div>
+    <div class="detail-block"><h3>Observações da planilha</h3><p>${esc(s.notes)}</p></div>
+    <div class="detail-block"><h3>O que não é este achado</h3><p>População, desenho, amostra, intervenção, comparador e país são características do estudo. Elas ajudam a interpretar, mas não são o resultado.</p></div>`;
+  const dialog = $('#detail-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+let linkTarget = null;
+function openLinkDialog(id){
+  const s = byId(id);
+  if (!s) return;
+  const current = linksOf(s.id);
+  const available = state.themes.filter(t => !current.includes(t));
+  if (!available.length) {
+    showToast('Este achado já está em todos os temas.', true);
+    return;
+  }
+  linkTarget = id;
+  $('#link-title').textContent = `Vincular ${s.code} a outro tema`;
+  $('#link-sub').textContent = `Hoje ele está em: ${current.join(' / ')}. O mesmo achado e o mesmo trecho serão preservados.`;
+  $('#link-options').innerHTML = available.map(t => `<label class="link-option"><input type="checkbox" name="theme" value="${esc(t)}"> ${esc(t)}</label>`).join('');
+  const dialog = $('#link-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+function showToast(message, isError = false){
+  const toast = $('#toast');
+  toast.textContent = message;
+  toast.classList.toggle('is-error', isError);
+  toast.classList.add('is-visible');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('is-visible'), 2800);
+}
+
+async function copyText(text){
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) { /* tenta o fallback */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function showStep(n, options = {}){
+  n = Math.max(1, Math.min(5, Number(n) || 1));
+  state.step = n;
+  state.visited.add(n);
+  $$('.screen').forEach(screen => { screen.hidden = screen.id !== `screen-${n}`; });
+  $$('.step-btn').forEach(btn => {
+    const target = Number(btn.dataset.goto);
+    btn.classList.toggle('is-active', target === n);
+    btn.classList.toggle('is-done', state.visited.has(target) && target !== n);
+    if (target === n) btn.setAttribute('aria-current', 'step');
+    else btn.removeAttribute('aria-current');
+  });
+  $('#rail-progress').style.width = `${(n / 5) * 100}%`;
+  $('#rail-progress-label').textContent = `Etapa ${n} de 5`;
+  $('#rail-progress-track').setAttribute('aria-valuenow', String(n));
+  const heading = $(`#screen-${n} h1`);
+  if (heading && options.focus !== false) {
+    heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+  }
+  window.scrollTo(0, 0);
+  if ($('#notes-dialog').open) renderNotes();
+  try { history.replaceState(null, '', `#etapa-${n}`); } catch (_) { /* file:// pode bloquear */ }
+}
+
+function renderAll(){
+  renderOverview();
+  renderBoard();
+  renderMatrix();
+  renderPrompt();
+}
+
+function moveFinding(id, target){
+  state.links[id] = [target];
+  renderAll();
+  const s = byId(id);
+  showToast(`${s.code} movido para “${target}”.`);
+}
+
+function addLinks(id, themes){
+  let links = linksOf(id).filter(t => t !== UNTHEMED);
+  themes.forEach(t => { if (!links.includes(t)) links.push(t); });
+  state.links[id] = links.length ? links : [UNTHEMED];
+  renderAll();
+}
+
+function removeLink(id, theme){
+  const links = linksOf(id).filter(t => t !== theme);
+  state.links[id] = links.length ? links : [UNTHEMED];
+  renderAll();
+  showToast(`Vínculo com “${theme}” removido.`);
+}
+
+function addTheme(name){
+  const clean = name.trim();
+  if (!clean) return false;
+  if (clean.toLowerCase() === UNTHEMED.toLowerCase()) {
+    showToast('“Sem tema” já existe e é reservado.', true);
+    return false;
+  }
+  if (state.themes.some(t => t.toLowerCase() === clean.toLowerCase())) {
+    showToast('Já existe um tema com esse nome.', true);
+    return false;
+  }
+  state.themes.push(clean);
+  state.customThemes.add(clean);
+  renderAll();
+  showToast(`Tema “${clean}” criado.`);
+  return true;
+}
+
+function resetSample(){
+  state.themes = [...INITIAL_THEMES];
+  state.customThemes = new Set();
+  state.links = {};
+  STUDIES.forEach(s => { state.links[s.id] = [s.theme || UNTHEMED]; });
+  state.repeat = { R1:'pending', R2:'pending' };
+  state.filter = 'all';
+  renderAll();
+  showStep(1);
+  showToast('Conjunto fictício recarregado: 10 estudos.');
+}
+
+document.addEventListener('click', event => {
+  const target = event.target;
+
+  const goto = target.closest('[data-goto]');
+  if (goto) { showStep(goto.dataset.goto); return; }
+
+  const detail = target.closest('[data-detail]');
+  if (detail) { openDetail(detail.dataset.detail); return; }
+
+  const filter = target.closest('[data-filter]');
+  if (filter) { state.filter = filter.dataset.filter; renderOverview(); return; }
+
+  const scrollTo = target.closest('[data-scroll-to]');
+  if (scrollTo) {
+    const panel = document.getElementById(scrollTo.dataset.scrollTo);
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+
+  const confirmRepeat = target.closest('[data-confirm-repeat]');
+  if (confirmRepeat) {
+    state.repeat[confirmRepeat.dataset.confirmRepeat] = 'confirmed';
+    renderAll();
+    showToast('Repetição confirmada. Os registros continuam separados.');
+    return;
+  }
+
+  const rejectRepeat = target.closest('[data-reject-repeat]');
+  if (rejectRepeat) {
+    state.repeat[rejectRepeat.dataset.rejectRepeat] = 'rejected';
+    renderAll();
+    showToast('Marcado como não repetição. Os dados não foram alterados.');
+    return;
+  }
+
+  const resetRepeat = target.closest('[data-reset-repeat]');
+  if (resetRepeat) {
+    state.repeat[resetRepeat.dataset.resetRepeat] = 'pending';
+    renderAll();
+    showToast('Conferência reaberta.');
+    return;
+  }
+
+  const addLink = target.closest('[data-add-link]');
+  if (addLink) { openLinkDialog(addLink.dataset.addLink); return; }
+
+  const removeLinkBtn = target.closest('[data-remove-link]');
+  if (removeLinkBtn) { removeLink(removeLinkBtn.dataset.removeLink, removeLinkBtn.dataset.theme); return; }
+
+  const removeThemeBtn = target.closest('[data-remove-theme]');
+  if (removeThemeBtn) {
+    const theme = removeThemeBtn.dataset.removeTheme;
+    if (themeFindings(theme).length) {
+      showToast('Mova os achados antes de remover este tema.', true);
+    } else {
+      state.themes = state.themes.filter(t => t !== theme);
+      state.customThemes.delete(theme);
+      renderAll();
+      showToast(`Tema “${theme}” removido.`);
+    }
+    return;
+  }
+
+  const notes = target.closest('[data-open-notes]');
+  if (notes) { openNotes(); return; }
+
+  const about = target.closest('[data-open-about]');
+  if (about) { const dialog = $('#about-dialog'); if (!dialog.open) dialog.showModal(); return; }
+
+  const format = target.closest('[data-open-format]');
+  if (format) { const dialog = $('#format-dialog'); if (!dialog.open) dialog.showModal(); return; }
+
+  const close = target.closest('[data-close-dialog]');
+  if (close) { const dialog = close.closest('dialog'); if (dialog) dialog.close(); return; }
+
+  const copyPrompt = target.closest('[data-copy-prompt]');
+  if (copyPrompt) {
+    copyText(buildPrompt()).then(ok => showToast(ok ? 'Prompt copiado. Cole no ChatGPT ou no Claude.' : 'Não foi possível copiar. Selecione o texto e use Ctrl+C.', !ok));
+    return;
+  }
+
+  const copyMatrix = target.closest('[data-copy-matrix]');
+  if (copyMatrix) {
+    copyText(buildMatrixText()).then(ok => showToast(ok ? 'Matriz copiada.' : 'Não foi possível copiar. Selecione o texto e use Ctrl+C.', !ok));
+    return;
+  }
+
+  const download = target.closest('[data-download-prompt]');
+  if (download) {
+    const blob = new Blob([buildPrompt()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'prompt-verificacao.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Download iniciado.');
+    return;
+  }
+
+  const expand = target.closest('[data-expand-prompt]');
+  if (expand) {
+    const card = $('#prompt-card');
+    const open = card.classList.toggle('is-expanded');
+    expand.textContent = open ? 'Recolher' : 'Expandir';
+    expand.setAttribute('aria-expanded', String(open));
+    return;
+  }
+
+  const reload = target.closest('[data-reload-sample]');
+  if (reload) { resetSample(); return; }
+});
+
+document.addEventListener('change', event => {
+  const move = event.target.closest('[data-move]');
+  if (move) moveFinding(move.dataset.move, move.value);
+});
+
+document.addEventListener('submit', event => {
+  if (event.target.id === 'theme-form') {
+    event.preventDefault();
+    const input = $('#theme-name');
+    if (addTheme(input.value)) input.value = '';
+    return;
+  }
+  if (event.target.id === 'link-form') {
+    event.preventDefault();
+    const selected = new FormData(event.target).getAll('theme');
+    if (!selected.length) {
+      showToast('Escolha ao menos um tema.', true);
+      return;
+    }
+    addLinks(linkTarget, selected);
+    $('#link-dialog').close();
+    showToast('Vínculo adicionado. O achado continua único.');
+  }
+});
+
+$$('dialog').forEach(dialog => {
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
+});
+
+renderAll();
+(function initialStep(){
+  const match = location.hash.match(/etapa-(\d)/);
+  showStep(match ? Number(match[1]) : 1, { focus: false });
+})();
+</script>
+</body>
+</html>
