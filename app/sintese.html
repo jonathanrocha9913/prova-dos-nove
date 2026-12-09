@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Síntese — app local de revisão sistemática</title>
+<style>
+  :root {
+    --fundo: #f6f7f9; --painel: #ffffff; --texto: #1c2430; --suave: #55606e;
+    --linha: #d6dbe2; --destaque: #1f4e79; --destaque-claro: #e8f0f8;
+    --alerta: #8a5300; --alerta-fundo: #fdf3e3; --ok: #1c6b3f; --ok-fundo: #e9f5ee;
+    --erro: #9b2c2c; --erro-fundo: #fdecec; --foco: #0b57d0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0 0 4rem 0; background: var(--fundo); color: var(--texto);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header.topo {
+    background: var(--destaque); color: #fff; padding: 1.2rem 1rem 1rem 1rem;
+  }
+  header.topo h1 { margin: 0 0 .2rem 0; font-size: 1.5rem; }
+  header.topo .sub { margin: 0 0 .8rem 0; color: #dce7f3; }
+  .aviso {
+    background: var(--alerta-fundo); color: var(--alerta); border: 1px solid #e7c789;
+    border-radius: 6px; padding: .6rem .8rem; margin: .6rem 1rem 0 1rem; font-size: .92rem;
+  }
+  .aviso.clinico { background: var(--erro-fundo); color: var(--erro); border-color: #f0b9b9; }
+  .aviso strong { font-weight: 700; }
+  nav.telas {
+    display: flex; flex-wrap: wrap; gap: .4rem; padding: .8rem 1rem;
+    background: var(--painel); border-bottom: 1px solid var(--linha);
+    position: sticky; top: 0; z-index: 5;
+  }
+  nav.telas button {
+    font: inherit; font-size: .95rem; padding: .45rem .8rem; border-radius: 999px;
+    border: 1px solid var(--linha); background: #fff; color: var(--texto); cursor: pointer;
+  }
+  nav.telas button[aria-current="true"] {
+    background: var(--destaque); border-color: var(--destaque); color: #fff; font-weight: 600;
+  }
+  nav.telas button:hover { border-color: var(--destaque); }
+  main { max-width: 68rem; margin: 0 auto; padding: 1rem; }
+  section.tela h2 { font-size: 1.25rem; margin: .4rem 0 .6rem 0; }
+  .painel {
+    background: var(--painel); border: 1px solid var(--linha); border-radius: 8px;
+    padding: 1rem; margin-bottom: 1rem;
+  }
+  .campo { display: flex; flex-direction: column; gap: .35rem; margin: .6rem 0; }
+  .campo label { font-weight: 600; font-size: .95rem; }
+  input[type="file"] { font: inherit; }
+  .dica { color: var(--suave); font-size: .9rem; margin: .3rem 0; }
+  .resumo-numeros { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0; padding: 0; list-style: none; }
+  .resumo-numeros li {
+    background: var(--destaque-claro); border: 1px solid #c4d7ea; border-radius: 6px;
+    padding: .35rem .7rem; font-size: .95rem;
+  }
+  .resumo-numeros li b { font-size: 1.1rem; }
+  ul.avisos { margin: .4rem 0; padding-left: 1.2rem; }
+  ul.avisos li { margin: .2rem 0; font-size: .93rem; color: var(--alerta); }
+  .filtros { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin: .4rem 0 .8rem 0; }
+  .filtros legend { font-weight: 600; font-size: .95rem; padding: 0; }
+  .filtros label {
+    display: inline-flex; align-items: center; gap: .35rem; font-size: .93rem;
+    background: #fff; border: 1px solid var(--linha); border-radius: 999px; padding: .3rem .7rem; cursor: pointer;
+  }
+  .filtros input { margin: 0; }
+  .grupo-tema { margin: 1rem 0; }
+  .grupo-tema h3 {
+    font-size: 1rem; margin: 0 0 .5rem 0; padding-bottom: .25rem;
+    border-bottom: 2px solid var(--destaque-claro);
+  }
+  .grupo-tema h3 .contagem { color: var(--suave); font-weight: 400; font-size: .85rem; }
+  .cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .7rem; }
+  .cartao {
+    text-align: left; font: inherit; background: var(--painel); border: 1px solid var(--linha);
+    border-radius: 8px; padding: .7rem .8rem; cursor: pointer; display: flex; flex-direction: column; gap: .3rem;
+  }
+  .cartao:hover { border-color: var(--destaque); }
+  .cartao[aria-expanded="true"] { outline: 2px solid var(--destaque); outline-offset: -2px; }
+  .cartao .codigo { font-weight: 700; color: var(--destaque); font-size: .9rem; }
+  .cartao .estudo { font-weight: 600; font-size: .95rem; }
+  .cartao .desfecho { color: var(--suave); font-size: .87rem; }
+  .cartao .resultado { font-size: .92rem; }
+  .cartao .avisos-cartao { display: flex; flex-direction: column; gap: .15rem; }
+  .cartao .item-aviso { font-size: .8rem; color: var(--alerta); }
+  .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .tag {
+    font-size: .78rem; padding: .1rem .5rem; border-radius: 999px; border: 1px solid;
+  }
+  .tag.tema { background: var(--destaque-claro); border-color: #c4d7ea; color: var(--destaque); }
+  .tag.sem-tema { background: #f1f1f4; border-color: #d6d6dd; color: #4a4a55; }
+  .tag.aviso { background: var(--alerta-fundo); border-color: #e7c789; color: var(--alerta); }
+  .tag.nulo { background: var(--erro-fundo); border-color: #f0b9b9; color: var(--erro); }
+  .tag.direcao { background: var(--ok-fundo); border-color: #bfe3cd; color: var(--ok); }
+  .vazio {
+    background: var(--painel); border: 1px dashed var(--linha); border-radius: 8px;
+    padding: 1.4rem 1rem; color: var(--suave); text-align: center;
+  }
+  .vazio b { color: var(--texto); }
+  .ficha { background: var(--painel); border: 2px solid var(--destaque); border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+  .ficha h3 { margin: 0 0 .5rem 0; }
+  .ficha dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .8rem; margin: .4rem 0; }
+  .ficha dt { font-weight: 600; font-size: .9rem; color: var(--suave); }
+  .ficha dd { margin: 0; font-size: .95rem; }
+  .cadeia {
+    background: var(--destaque-claro); border: 1px solid #c4d7ea; border-radius: 6px;
+    padding: .6rem .8rem; font-size: .93rem; margin: .6rem 0;
+  }
+  .cadeia .passo { display: block; padding: .1rem 0; }
+  .fechar { margin-top: .5rem; font: inherit; padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--linha); background: #fff; cursor: pointer; }
+  .sem-resultado { color: var(--suave); font-style: italic; font-size: .9rem; }
+  :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+  @media (max-width: 480px) {
+    .ficha dl { grid-template-columns: 1fr; }
+    .ficha dt { margin-top: .4rem; }
+    nav.telas button { font-size: .88rem; padding: .4rem .6rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <h1>Síntese</h1>
+  <p class="sub">Achados de uma revisão sistemática organizados por tema, com a origem de cada um sempre visível.</p>
+</header>
+
+<p class="aviso">
+  <strong>Dados:</strong> use somente planilhas de artigos publicados, com dados fictícios, sintéticos ou
+  verdadeiramente anonimizados. Nunca dados identificáveis de pacientes, estudantes ou participantes.
+  O app roda no seu computador, em um único arquivo que abre no navegador. Ele não envia nada para a
+  internet e não guarda a planilha: ao fechar a página, o conteúdo carregado some. O único momento em que
+  o texto sai do seu computador é quando você cola o prompt no ChatGPT ou Claude.
+</p>
+<p class="aviso clinico">
+  <strong>Não é ferramenta clínica validada.</strong> O app apoia a organização e a conferência da síntese;
+  não valida resultados clinicamente nem substitui a revisão humana.
+</p>
+
+<nav class="telas" aria-label="Telas do app">
+  <button type="button" data-tela="importar" aria-current="true">1. Importar planilha</button>
+  <button type="button" data-tela="visao">2. Visão geral</button>
+  <button type="button" data-tela="temas">3. Temas</button>
+  <button type="button" data-tela="matriz">4. Matriz de síntese</button>
+  <button type="button" data-tela="prompt">5. Prompt</button>
+</nav>
+
+<main>
+
+  <section class="tela" id="tela-importar" aria-labelledby="tit-importar">
+    <h2 tabindex="-1" id="tit-importar">Importar planilha</h2>
+    <div class="painel">
+      <p class="dica">
+        Formato desta fatia: <strong>.csv</strong> com separador <code>;</code> ou <code>,</code>, UTF-8 ou
+        Windows-1252. Colunas obrigatórias: <code>autor_ano</code> e <code>resultado</code>.
+        A leitura de <code>.xlsx</code> vem na próxima fatia.
+      </p>
+      <div class="campo">
+        <label for="arquivo">Arquivo da planilha de extração</label>
+        <input type="file" id="arquivo" accept=".csv,text/csv">
+      </div>
+      <p class="dica" id="dica-exemplo">
+        Para testar: use o arquivo <code>dados/estudos-ficticios.csv</code> deste repositório.
+      </p>
+      <div id="resultado-import" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="tela" id="tela-visao" aria-labelledby="tit-visao" hidden>
+    <h2 tabindex="-1" id="tit-visao">Visão geral dos estudos</h2>
+    <div id="conteudo-visao"></div>
+  </section>
+
+  <section class="tela" id="tela-temas" aria-labelledby="tit-temas" hidden>
+    <h2 tabindex="-1" id="tit-temas">Temas</h2>
+    <div class="vazio">
+      <b>Tela ainda vazia.</b><br>
+      Agrupar, criar, renomear e excluir temas sem perder achados será implementado na fatia
+      “04 — Temas”.
+    </div>
+  </section>
+
+  <section class="tela" id="tela-matriz" aria-labelledby="tit-matriz" hidden>
+    <h2 tabindex="-1" id="tit-matriz">Matriz de síntese</h2>
+    <div class="vazio">
+      <b>Tela ainda vazia.</b><br>
+      A tabela por tema com trecho-fonte e possíveis repetições lado a lado será implementada na fatia
+      “05 — Matriz de síntese rastreável”.
+    </div>
+  </section>
+
+  <section class="tela" id="tela-prompt" aria-labelledby="tit-prompt" hidden>
+    <h2 tabindex="-1" id="tit-prompt">Prompt de verificação</h2>
+    <div class="vazio">
+      <b>Tela ainda vazia.</b><br>
+      A geração do prompt para colar no ChatGPT/Claude será implementada na fatia
+      “07 — Prompt de verificação”.
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* NUCLEO_INICIO */
+var Nucleo = (function () {
+  'use strict';
+
+  var COLUNAS_CONHECIDAS = ['id_estudo', 'autor_ano', 'pais', 'desenho', 'populacao', 'amostra',
+    'intervencao', 'comparador', 'desfecho', 'tema', 'direcao', 'resultado', 'medida_efeito',
+    'ic95', 'valor_p', 'trecho_fonte', 'localizacao_fonte', 'observacoes'];
+  var COLUNAS_OBRIGATORIAS = ['autor_ano', 'resultado'];
+  var DIRECOES_VALIDAS = ['a favor', 'contra', 'neutro', 'nao se aplica'];
+
+  function semAcento(texto) {
+    return String(texto == null ? '' : texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function normalizarNomeColuna(texto) {
+    return semAcento(texto).trim().toLowerCase().replace(/\s+/g, '_');
+  }
+  function normalizarTexto(texto) {
+    return semAcento(texto).trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  // Lê bytes do arquivo: UTF-8 (com ou sem BOM); se não for UTF-8 válido, Windows-1252.
+  function decodificarBytes(bytes) {
+    var texto;
+    try {
+      texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (erro) {
+      texto = new TextDecoder('windows-1252').decode(bytes);
+    }
+    return texto.replace(/^\uFEFF/, '');
+  }
+
+  function detectarSeparador(texto) {
+    var fim = texto.search(/\r?\n/);
+    var primeiraLinha = fim === -1 ? texto : texto.slice(0, fim);
+    var pontoEVirgula = (primeiraLinha.match(/;/g) || []).length;
+    var virgula = (primeiraLinha.match(/,/g) || []).length;
+    return virgula > pontoEVirgula ? ',' : ';';
+  }
+
+  // CSV campo a campo: aspas, aspas duplas escapadas e quebra de linha dentro de aspas.
+  // O número da linha é o do registro (cabeçalho = 1), mesmo com quebra interna.
+  function analisarCsv(texto, separador) {
+    var sep = separador || detectarSeparador(texto);
+    var registros = [];
+    var campos = [];
+    var campo = '';
+    var dentroDeAspas = false;
+    var numero = 1;
+    var i = 0;
+
+    function fecharCampo() { campos.push(campo); campo = ''; }
+    function fecharRegistro() {
+      fecharCampo();
+      registros.push({ numero: numero, campos: campos });
+      campos = [];
+      numero += 1;
+    }
+
+    while (i < texto.length) {
+      var c = texto.charAt(i);
+      if (dentroDeAspas) {
+        if (c === '"') {
+          if (texto.charAt(i + 1) === '"') { campo += '"'; i += 2; continue; }
+          dentroDeAspas = false; i += 1; continue;
+        }
+        campo += c; i += 1; continue;
+      }
+      if (c === '"' && campo === '') { dentroDeAspas = true; i += 1; continue; }
+      if (c === sep) { fecharCampo(); i += 1; continue; }
+      if (c === '\r' && texto.charAt(i + 1) === '\n') { i += 1; continue; }
+      if (c === '\n' || c === '\r') { fecharRegistro(); i += 1; continue; }
+      campo += c; i += 1;
+    }
+    if (campo !== '' || campos.length > 0 || dentroDeAspas) { fecharRegistro(); }
+
+    return { separador: sep, cabecalho: registros.length ? registros[0].campos : [], linhas: registros.slice(1) };
+  }
+
+  function importarCsv(texto) {
+    if (typeof texto !== 'string' || texto.replace(/^\uFEFF/, '').trim() === '') {
+      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo está vazio ou não contém texto.' };
+    }
+    var csv = analisarCsv(texto);
+    if (csv.cabecalho.length === 0 || csv.linhas.length === 0) {
+      throw { tipo: 'arquivo-vazio', mensagem: 'O arquivo não tem cabeçalho nem linhas de dados.' };
+    }
+
+    var mapaColunas = {};
+    var colunasNaoUsadas = [];
+    csv.cabecalho.forEach(function (nome, indice) {
+      var chave = normalizarNomeColuna(nome);
+      if (COLUNAS_CONHECIDAS.indexOf(chave) !== -1) {
+        if (mapaColunas[chave] === undefined) { mapaColunas[chave] = indice; }
+      } else {
+        colunasNaoUsadas.push(String(nome));
+      }
+    });
+
+    var faltantes = COLUNAS_OBRIGATORIAS.filter(function (c) { return mapaColunas[c] === undefined; });
+    if (faltantes.length > 0) {
+      throw {
+        tipo: 'colunas-obrigatorias',
+        faltantes: faltantes,
+        mensagem: 'A importação não começou: falta a coluna obrigatória ' + faltantes.join(' e ') + '.'
+      };
+    }
+
+    var colunasReconhecidas = COLUNAS_CONHECIDAS.filter(function (c) {
+      return mapaColunas[c] !== undefined;
+    }).length;
+
+    var avisos = [];
+    var achados = [];
+    var estudos = [];
+    var estudosPorChave = {};
+    var linhasVazias = 0;
+
+    function registrarAviso(linha, campo, mensagem) {
+      avisos.push({ linha: linha, campo: campo, mensagem: mensagem });
+    }
+
+    csv.linhas.forEach(function (registro) {
+      var linha = registro.numero;
+      function celula(nome) {
+        var indice = mapaColunas[nome];
+        if (indice === undefined) { return ''; }
+        var valor = registro.campos[indice];
+        return valor == null ? '' : String(valor);
+      }
+      var todosVazios = registro.campos.every(function (v) { return String(v == null ? '' : v).trim() === ''; });
+      if (todosVazios) {
+        linhasVazias += 1;
+        registrarAviso(linha, '', 'Linha ' + linha + ' está vazia e não gerou achado.');
+        return;
+      }
+
+      var autorOriginal = celula('autor_ano');
+      var resultadoOriginal = celula('resultado');
+      if (autorOriginal.trim() === '' || resultadoOriginal.trim() === '') {
+        var campoFaltando = autorOriginal.trim() === '' ? 'autor_ano' : 'resultado';
+        registrarAviso(linha, campoFaltando,
+          'Linha ' + linha + ' sem valor em ' + campoFaltando + ': não gerou achado (registro preservado nos avisos).');
+        return;
+      }
+
+      var idEstudo = celula('id_estudo').trim();
+      var autorKey = normalizarTexto(autorOriginal);
+      var chaveEstudo = idEstudo === '' ? autorKey : autorKey + '||' + normalizarTexto(idEstudo);
+
+      var direcaoBruta = celula('direcao').trim();
+      var direcaoKey = normalizarTexto(direcaoBruta);
+      var direcaoValida = DIRECOES_VALIDAS.indexOf(direcaoKey) !== -1;
+      if (!direcaoValida) {
+        registrarAviso(linha, 'direcao',
+          'Linha ' + linha + ': direcao ' + (direcaoBruta === '' ? 'vazia' : 'com valor desconhecido ("' + direcaoBruta + '")') +
+          ' — exibido como não informado.');
+      }
+
+      var trecho = celula('trecho_fonte').trim();
+      var situacaoTrecho;
+      if (trecho === '') { situacaoTrecho = 'ausente'; }
+      else if (/^\(sem trecho literal\)/i.test(trecho) || /resumo do revisor/i.test(trecho)) { situacaoTrecho = 'resumo'; }
+      else { situacaoTrecho = 'literal'; }
+
+      var tema = celula('tema').trim();
+      var semTema = tema === '';
+
+      var codigo = 'A' + String(achados.length + 1);
+      if (codigo.length < 3) { codigo = 'A0' + (achados.length + 1); }
+
+      var achado = {
+        codigo: codigo,
+        linha: linha,
+        estudoChave: chaveEstudo,
+        autorAno: autorOriginal.trim(),
+        idEstudo: idEstudo,
+        desfecho: celula('desfecho').trim(),
+        tema: tema,
+        semTema: semTema,
+        direcao: direcaoValida ? direcaoBruta : 'não informado',
+        direcaoInformada: direcaoValida,
+        resultado: resultadoOriginal,
+        medida: celula('medida_efeito').trim(),
+        ic95: celula('ic95').trim(),
+        valorP: celula('valor_p').trim(),
+        trecho: trecho,
+        situacaoTrecho: situacaoTrecho,
+        semTrechoLiteral: situacaoTrecho !== 'literal',
+        resultadoNulo: direcaoValida && direcaoKey === 'neutro',
+        localizacao: celula('localizacao_fonte').trim(),
+        observacoes: celula('observacoes').trim(),
+        avisos: []
+      };
+
+      if (semTema) {
+        achado.avisos.push('Tema vazio: achado em Sem tema.');
+        registrarAviso(linha, 'tema', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): tema vazio — achado em Sem tema.');
+      }
+      if (achado.semTrechoLiteral) {
+        var situacaoTxt = situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
+        achado.avisos.push('Sem trecho literal (' + situacaoTxt + ').');
+        registrarAviso(linha, 'trecho_fonte',
+          'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): sem trecho literal (' + situacaoTxt + ').');
+      }
+      if (achado.resultadoNulo) {
+        achado.avisos.push('Resultado nulo (direção neutro): não é benefício.');
+        registrarAviso(linha, 'direcao', 'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): resultado nulo (direção neutro) — não transformar em benefício.');
+      }
+      if (idEstudo === '') {
+        achado.avisos.push('Linha veio sem id_estudo: estudo identificado só por autor_ano.');
+        registrarAviso(linha, 'id_estudo', 'Linha ' + linha + ' (' + codigo + '): veio sem id_estudo — estudo identificado só por autor_ano.');
+      }
+
+      var estudo = estudosPorChave[chaveEstudo];
+      if (!estudo) {
+        estudo = {
+          chave: chaveEstudo,
+          autorAno: autorOriginal.trim(),
+          autorKey: autorKey,
+          idEstudo: idEstudo,
+          achados: [],
+          avisos: [],
+          contexto: {
+            pais: celula('pais').trim(),
+            desenho: celula('desenho').trim(),
+            populacao: celula('populacao').trim(),
+            amostra: celula('amostra').trim(),
+            intervencao: celula('intervencao').trim(),
+            comparador: celula('comparador').trim()
+          }
+        };
+        estudosPorChave[chaveEstudo] = estudo;
+        estudos.push(estudo);
+      }
+      estudo.achados.push(codigo);
+      achados.push(achado);
+    });
+
+    // Aviso de identidade compartilhado: o grupo, a lista da importação e os achados recebem a mesma mensagem.
+    function avisarGrupo(grupo, msg) {
+      grupo.forEach(function (e) {
+        e.avisos.push(msg);
+        registrarAviso(e.achados.length ? estudoPrimeiraLinha(e, achados) : 0, 'id_estudo', msg);
+        e.achados.forEach(function (cod) {
+          achadoPorCodigo(achados, cod).avisos.push(msg);
+        });
+      });
+    }
+
+    // Identidade do estudo: mesmo autor_ano com id_estudo diferente = dois estudos, com aviso.
+    var porAutor = {};
+    estudos.forEach(function (e) {
+      if (e.idEstudo === '') { return; }
+      (porAutor[e.autorKey] = porAutor[e.autorKey] || []).push(e);
+    });
+    Object.keys(porAutor).forEach(function (autorKey) {
+      var grupo = porAutor[autorKey];
+      if (grupo.length < 2) { return; }
+      var ids = grupo.map(function (e) { return e.idEstudo; }).join(', ');
+      avisarGrupo(grupo,
+        'Mesmo autor_ano com id_estudo diferente (' + ids + '): tratados como estudos diferentes, sem fusão.');
+    });
+
+    // Mesmo id_estudo com autor_ano diferente: aviso e mantém os dois registros.
+    var porId = {};
+    estudos.forEach(function (e) {
+      if (e.idEstudo === '') { return; }
+      var chaveId = normalizarTexto(e.idEstudo);
+      (porId[chaveId] = porId[chaveId] || []).push(e);
+    });
+    Object.keys(porId).forEach(function (chaveId) {
+      var grupo = porId[chaveId];
+      if (grupo.length < 2) { return; }
+      var autores = grupo.map(function (e) { return e.autorAno; }).join(' | ');
+      avisarGrupo(grupo,
+        'Mesmo id_estudo com autor_ano diferente (' + autores + '): mantidos os dois registros.');
+    });
+
+    return {
+      achados: achados,
+      estudos: estudos,
+      filtros: criarFiltros(),
+      resumo: {
+        registros: csv.linhas.length,
+        achados: achados.length,
+        estudos: estudos.length,
+        colunasReconhecidas: colunasReconhecidas,
+        colunasNaoUsadas: colunasNaoUsadas,
+        linhasVazias: linhasVazias,
+        linhasPerdidas: csv.linhas.length - achados.length - linhasVazias,
+        avisos: avisos
+      }
+    };
+  }
+
+  function estudoPrimeiraLinha(estudo, achados) {
+    for (var i = 0; i < achados.length; i++) {
+      if (achados[i].estudoChave === estudo.chave) { return achados[i].linha; }
+    }
+    return 0;
+  }
+  function achadoPorCodigo(achados, codigo) {
+    for (var i = 0; i < achados.length; i++) {
+      if (achados[i].codigo === codigo) { return achados[i]; }
+    }
+    return null;
+  }
+
+  function passaFiltros(achado, filtros) {
+    var algumAtivo = filtros.semTrechoLiteral || filtros.semTema || filtros.resultadoNulo;
+    if (!algumAtivo) { return true; }
+    if (filtros.semTrechoLiteral && achado.semTrechoLiteral) { return true; }
+    if (filtros.semTema && achado.semTema) { return true; }
+    if (filtros.resultadoNulo && achado.resultadoNulo) { return true; }
+    return false;
+  }
+
+  // Filtros da sessão: sempre o trio completo, para não depender de cada chamador lembrar os três.
+  function criarFiltros(ajustes) {
+    var base = { semTrechoLiteral: false, semTema: false, resultadoNulo: false };
+    if (!ajustes) { return base; }
+    return {
+      semTrechoLiteral: 'semTrechoLiteral' in ajustes ? !!ajustes.semTrechoLiteral : base.semTrechoLiteral,
+      semTema: 'semTema' in ajustes ? !!ajustes.semTema : base.semTema,
+      resultadoNulo: 'resultadoNulo' in ajustes ? !!ajustes.resultadoNulo : base.resultadoNulo
+    };
+  }
+
+  function aplicarFiltros(estado, ajustes) {
+    var atuais = estado.filtros;
+    return {
+      achados: estado.achados,
+      estudos: estado.estudos,
+      resumo: estado.resumo,
+      filtros: criarFiltros({
+        semTrechoLiteral: ajustes && 'semTrechoLiteral' in ajustes ? ajustes.semTrechoLiteral : atuais.semTrechoLiteral,
+        semTema: ajustes && 'semTema' in ajustes ? ajustes.semTema : atuais.semTema,
+        resultadoNulo: ajustes && 'resultadoNulo' in ajustes ? ajustes.resultadoNulo : atuais.resultadoNulo
+      })
+    };
+  }
+
+  function obterEstudo(estado, chave) {
+    for (var i = 0; i < estado.estudos.length; i++) {
+      if (estado.estudos[i].chave === chave) { return estado.estudos[i]; }
+    }
+    return null;
+  }
+
+  function descreverSituacao(situacao) {
+    if (situacao === 'literal') { return 'literal'; }
+    return situacao === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
+  }
+
+  // Estado visível: grupos (Sem tema sempre primeiro) com contagens de achados
+  // e de estudos distintos, já aplicando os filtros da sessão.
+  function visao(estado) {
+    var visiveis = estado.achados.filter(function (a) { return passaFiltros(a, estado.filtros); });
+    var estudosVisiveis = {};
+    visiveis.forEach(function (a) { estudosVisiveis[a.estudoChave] = true; });
+    var temas = {};
+    estado.achados.forEach(function (a) {
+      if (!a.semTema) { temas[a.tema] = true; }
+    });
+    var nomesTemas = Object.keys(temas).sort(function (a, b) {
+      return a.localeCompare(b, 'pt-BR');
+    });
+
+    function montarGrupo(chave, nome, teste) {
+      var doGrupo = visiveis.filter(teste);
+      var estudosDistintos = {};
+      doGrupo.forEach(function (a) { estudosDistintos[a.estudoChave] = true; });
+      return {
+        chave: chave,
+        nome: nome,
+        achados: doGrupo,
+        contagemAchados: doGrupo.length,
+        contagemEstudos: Object.keys(estudosDistintos).length
+      };
+    }
+
+    var grupos = [montarGrupo('sem-tema', 'Sem tema', function (a) { return a.semTema; })];
+    nomesTemas.forEach(function (tema) {
+      grupos.push(montarGrupo('tema:' + tema, tema, function (a) { return a.tema === tema; }));
+    });
+
+    return {
+      grupos: grupos,
+      total: estado.achados.length,
+      visiveis: visiveis.length,
+      estudos: estado.estudos.length,
+      estudosVisiveis: Object.keys(estudosVisiveis).length
+    };
+  }
+
+  return {
+    decodificarBytes: decodificarBytes,
+    importarCsv: importarCsv,
+    aplicarFiltros: aplicarFiltros,
+    visao: visao,
+    obterEstudo: obterEstudo,
+    descreverSituacao: descreverSituacao
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; }
+/* NUCLEO_FIM */
+</script>
+<script>
+/* UI_INICIO */
+(function () {
+  'use strict';
+
+  var estado = null;
+  var achadoAberto = null;
+
+  var botoesTela = Array.prototype.slice.call(document.querySelectorAll('nav.telas button'));
+  var secoes = {
+    importar: document.getElementById('tela-importar'),
+    visao: document.getElementById('tela-visao'),
+    temas: document.getElementById('tela-temas'),
+    matriz: document.getElementById('tela-matriz'),
+    prompt: document.getElementById('tela-prompt')
+  };
+
+  function mostrarTela(nome) {
+    Object.keys(secoes).forEach(function (k) { secoes[k].hidden = k !== nome; });
+    botoesTela.forEach(function (b) {
+      if (b.getAttribute('data-tela') === nome) { b.setAttribute('aria-current', 'true'); }
+      else { b.removeAttribute('aria-current'); }
+    });
+    var titulo = secoes[nome].querySelector('h2');
+    if (titulo) { titulo.focus(); }
+  }
+  botoesTela.forEach(function (b) {
+    b.addEventListener('click', function () { mostrarTela(b.getAttribute('data-tela')); });
+  });
+
+  function el(tag, classe, texto) {
+    var e = document.createElement(tag);
+    if (classe) { e.className = classe; }
+    if (texto != null) { e.textContent = texto; }
+    return e;
+  }
+
+  function renderResumo(resultado) {
+    var caixa = document.getElementById('resultado-import');
+    caixa.textContent = '';
+    var r = resultado.resumo;
+
+    var painel = el('div', 'painel');
+    painel.appendChild(el('h3', null, 'Resumo da importação'));
+
+    var ul = el('ul', 'resumo-numeros');
+    function item(rotulo, valor) {
+      var li = el('li');
+      li.appendChild(el('b', null, String(valor)));
+      li.appendChild(document.createTextNode(' ' + rotulo));
+      ul.appendChild(li);
+    }
+    item('achados', r.achados);
+    item('estudos distintos', r.estudos);
+    item('colunas reconhecidas', r.colunasReconhecidas);
+    item('linhas de dados', r.registros);
+    painel.appendChild(ul);
+
+    if (r.linhasPerdidas === 0 && r.linhasVazias === 0) {
+      painel.appendChild(el('p', 'dica', 'Nenhuma linha perdida: todas as linhas de dados viraram achados.'));
+    } else {
+      painel.appendChild(el('p', 'dica',
+        'Linhas que não viraram achado: ' + (r.linhasPerdidas + r.linhasVazias) + ' (veja os avisos abaixo).'));
+    }
+    if (r.colunasNaoUsadas.length > 0) {
+      painel.appendChild(el('p', 'dica',
+        'Colunas ignoradas por não serem reconhecidas: ' + r.colunasNaoUsadas.join(', ') + '.'));
+    }
+
+    if (r.avisos.length > 0) {
+      painel.appendChild(el('h3', null, 'Avisos (' + r.avisos.length + ')'));
+      var lista = el('ul', 'avisos');
+      r.avisos.forEach(function (a) { lista.appendChild(el('li', null, a.mensagem)); });
+      painel.appendChild(lista);
+    } else {
+      painel.appendChild(el('p', 'dica', 'Nenhum aviso nesta importação.'));
+    }
+
+    var botao = el('button', 'fechar', 'Ir para a Visão geral');
+    botao.type = 'button';
+    botao.addEventListener('click', function () { mostrarTela('visao'); });
+    painel.appendChild(botao);
+
+    caixa.appendChild(painel);
+  }
+
+  function renderErro(mensagem) {
+    var caixa = document.getElementById('resultado-import');
+    caixa.textContent = '';
+    var painel = el('div', 'painel');
+    painel.appendChild(el('h3', null, 'Não foi possível importar'));
+    painel.appendChild(el('p', null, mensagem));
+    caixa.appendChild(painel);
+  }
+
+  function renderVisao() {
+    var caixa = document.getElementById('conteudo-visao');
+    caixa.textContent = '';
+    if (!estado) {
+      var vazio = el('div', 'vazio');
+      vazio.appendChild(el('b', null, 'Nenhuma planilha importada.'));
+      vazio.appendChild(document.createElement('br'));
+      vazio.appendChild(document.createTextNode(
+        'Volte para a tela “1. Importar planilha” e escolha um arquivo .csv.'));
+      caixa.appendChild(vazio);
+      return;
+    }
+
+    var vista = Nucleo.visao(estado);
+
+    var resumoTopo = el('p', 'dica',
+      'Mostrando ' + vista.visiveis + ' de ' + vista.total + ' achados · ' +
+      vista.estudosVisiveis + ' estudos distintos' +
+      (vista.visiveis < vista.total ? ' (com filtro ativo)' : '') + '.');
+    caixa.appendChild(resumoTopo);
+
+    var filtros = el('fieldset', 'filtros');
+    filtros.appendChild(el('legend', null, 'Filtrar por aviso'));
+    [
+      ['semTrechoLiteral', 'Sem trecho literal'],
+      ['semTema', 'Sem tema'],
+      ['resultadoNulo', 'Resultado nulo']
+    ].forEach(function (par) {
+      var id = 'filtro-' + par[0];
+      var label = el('label');
+      var input = document.createElement('input');
+      input.type = 'checkbox';
+      input.id = id;
+      input.checked = estado.filtros[par[0]];
+      input.addEventListener('change', function () {
+        var ajuste = {};
+        ajuste[par[0]] = input.checked;
+        estado = Nucleo.aplicarFiltros(estado, ajuste);
+        achadoAberto = null;
+        renderVisao();
+        // O re-render substitui os checkboxes: devolve o foco ao mesmo filtro.
+        var mesmo = document.getElementById(id);
+        if (mesmo) { mesmo.focus(); }
+      });
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(par[1]));
+      filtros.appendChild(label);
+    });
+    caixa.appendChild(filtros);
+
+    vista.grupos.forEach(function (grupo) {
+      var secao = el('section', 'grupo-tema');
+      var h3 = el('h3');
+      h3.appendChild(document.createTextNode(grupo.nome + ' '));
+      h3.appendChild(el('span', 'contagem',
+        '— ' + grupo.contagemAchados + ' achado(s), ' + grupo.contagemEstudos + ' estudo(s)'));
+      secao.appendChild(h3);
+
+      if (grupo.achados.length === 0) {
+        secao.appendChild(el('p', 'sem-resultado',
+          grupo.chave === 'sem-tema' ? 'Nenhum achado sem tema.' : 'Nenhum achado neste tema com os filtros atuais.'));
+      } else {
+        var grade = el('div', 'cartoes');
+        grupo.achados.forEach(function (a) { grade.appendChild(cartao(a)); });
+        secao.appendChild(grade);
+      }
+      caixa.appendChild(secao);
+    });
+
+    if (achadoAberto) { caixa.appendChild(ficha(achadoAberto)); }
+  }
+
+  function cartao(a) {
+    var b = el('button', 'cartao');
+    b.type = 'button';
+    b.setAttribute('aria-expanded', achadoAberto && achadoAberto.codigo === a.codigo ? 'true' : 'false');
+    b.appendChild(el('span', 'codigo', a.codigo + (a.idEstudo ? ' · ' + a.idEstudo : '')));
+    b.appendChild(el('span', 'estudo', a.autorAno));
+    if (a.desfecho) { b.appendChild(el('span', 'desfecho', a.desfecho)); }
+    var resultadoCurto = a.resultado.length > 140 ? a.resultado.slice(0, 137) + '…' : a.resultado;
+    b.appendChild(el('span', 'resultado', resultadoCurto));
+
+    var tags = el('span', 'tags');
+    if (a.semTema) { tags.appendChild(el('span', 'tag sem-tema', 'Sem tema')); }
+    else { tags.appendChild(el('span', 'tag tema', a.tema)); }
+    if (a.direcaoInformada && !a.resultadoNulo) {
+      tags.appendChild(el('span', 'tag direcao', a.direcao));
+    }
+    if (a.resultadoNulo) { tags.appendChild(el('span', 'tag nulo', 'Resultado nulo')); }
+    if (a.semTrechoLiteral) { tags.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
+    b.appendChild(tags);
+
+    if (a.avisos.length > 0) {
+      var avisosCartao = el('span', 'avisos-cartao');
+      a.avisos.forEach(function (m) { avisosCartao.appendChild(el('span', 'item-aviso', m)); });
+      b.appendChild(avisosCartao);
+    }
+
+    b.addEventListener('click', function () {
+      achadoAberto = achadoAberto && achadoAberto.codigo === a.codigo ? null : a;
+      renderVisao();
+      if (achadoAberto) {
+        var fichaEl = document.querySelector('.ficha');
+        if (fichaEl) { fichaEl.focus(); }
+      }
+    });
+    return b;
+  }
+
+  function ficha(a) {
+    var bloco = el('div', 'ficha');
+    bloco.setAttribute('tabindex', '-1');
+    bloco.appendChild(el('h3', null, a.codigo + ' — ' + a.autorAno + (a.idEstudo ? ' (' + a.idEstudo + ')' : '')));
+
+    // Cadeia de rastreabilidade: afirmação → código → estudo → linha → trecho
+    var cadeia = el('div', 'cadeia');
+    cadeia.appendChild(el('span', 'passo', '1. Afirmação: ' + a.resultado));
+    cadeia.appendChild(el('span', 'passo', '2. Código do achado: [' + a.codigo + ']'));
+    cadeia.appendChild(el('span', 'passo', '3. Estudo: ' + a.autorAno + (a.idEstudo ? ' · id ' + a.idEstudo : ' · sem id_estudo')));
+    cadeia.appendChild(el('span', 'passo', '4. Linha da planilha: ' + a.linha +
+      (a.localizacao ? ' · Localização no artigo: ' + a.localizacao : '')));
+    cadeia.appendChild(el('span', 'passo', '5. Trecho-fonte: ' +
+      (a.situacaoTrecho === 'literal' ? a.trecho : 'aviso “sem trecho literal” (' +
+        Nucleo.descreverSituacao(a.situacaoTrecho) + ')')));
+    bloco.appendChild(cadeia);
+
+    var dl = document.createElement('dl');
+    function par(rotulo, valor) {
+      dl.appendChild(el('dt', null, rotulo));
+      dl.appendChild(el('dd', null, valor && String(valor).trim() !== '' ? String(valor) : 'não informado'));
+    }
+    var estudo = Nucleo.obterEstudo(estado, a.estudoChave);
+    if (estudo) {
+      par('País', estudo.contexto.pais);
+      par('Desenho', estudo.contexto.desenho);
+      par('População', estudo.contexto.populacao);
+      par('Amostra', estudo.contexto.amostra);
+      par('Intervenção', estudo.contexto.intervencao);
+      par('Comparador', estudo.contexto.comparador);
+    }
+    par('Desfecho', a.desfecho);
+    par('Tema', a.semTema ? 'Sem tema' : a.tema);
+    par('Direção', a.direcao);
+    par('Resultado relatado', a.resultado);
+    par('Medida de efeito', a.medida);
+    par('IC 95%', a.ic95);
+    par('Valor de p', a.valorP);
+    par('Linha da planilha', String(a.linha));
+    par('Localização no artigo', a.localizacao);
+    par('Situação do trecho', a.situacaoTrecho === 'literal' ? 'literal' :
+      Nucleo.descreverSituacao(a.situacaoTrecho) + ' — sem trecho literal');
+    par('Observações', a.observacoes);
+    bloco.appendChild(dl);
+
+    if (a.avisos.length > 0) {
+      var avisos = el('ul', 'avisos');
+      a.avisos.forEach(function (m) { avisos.appendChild(el('li', null, m)); });
+      bloco.appendChild(avisos);
+    }
+
+    var fechar = el('button', 'fechar', 'Fechar ficha');
+    fechar.type = 'button';
+    fechar.addEventListener('click', function () {
+      achadoAberto = null;
+      renderVisao();
+      var cartoes = document.querySelectorAll('.cartao');
+      if (cartoes.length > 0) { cartoes[0].focus(); }
+    });
+    bloco.appendChild(fechar);
+    return bloco;
+  }
+
+  document.getElementById('arquivo').addEventListener('change', function (evento) {
+    var arquivo = evento.target.files && evento.target.files[0];
+    if (!arquivo) { return; }
+    if (estado && !window.confirm(
+      'Isto substitui a sessão atual (os achados e ajustes carregados serão perdidos). Continuar?')) {
+      evento.target.value = '';
+      return;
+    }
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      var texto;
+      try {
+        texto = Nucleo.decodificarBytes(new Uint8Array(leitor.result));
+      } catch (erro) {
+        renderErro('Não consegui ler o arquivo. Tente salvar a planilha como CSV (UTF-8 ou Windows-1252).');
+        return;
+      }
+      try {
+        estado = Nucleo.importarCsv(texto);
+      } catch (erro) {
+        estado = null;
+        renderErro(erro && erro.mensagem ? erro.mensagem : 'Erro desconhecido ao importar o arquivo.');
+        renderVisao();
+        return;
+      }
+      achadoAberto = null;
+      renderResumo(estado);
+      renderVisao();
+      mostrarTela('importar');
+    };
+    leitor.readAsArrayBuffer(arquivo);
+  });
+
+  renderVisao();
+})();
+/* UI_FIM */
+</script>
+
+</body>
+</html>
