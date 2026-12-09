@@ -5,9 +5,10 @@ Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de sof
 ## O app de síntese
 
 Aplicativo local de apoio à síntese de uma revisão sistemática: lê a planilha de
-extração (CSV), mostra os achados com a origem de cada um (estudo, linha e
-trecho), agrupa os achados por tema (criar, renomear, excluir e vincular sem
-perder achados) e prepara o terreno para a matriz e o prompt de verificação.
+extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
+origem de cada um (estudo, linha e trecho), agrupa os achados por tema (criar,
+renomear, excluir e vincular sem perder achados) e prepara o terreno para a
+matriz e o prompt de verificação.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
 
 ### Como abrir o app
@@ -17,10 +18,13 @@ Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/prime
 3. Não é preciso instalar nada, configurar servidor ou ter internet. Funciona
    em Chrome, Edge e Firefox atuais.
 4. Na tela **1. Importar planilha**, escolha o arquivo
-   `dados/estudos-ficticios.csv` para ver o app com o conjunto fictício de teste.
+   `dados/estudos-ficticios.csv` (ou a mesma planilha salva em `.xlsx`) para ver
+   o app com o conjunto fictício de teste.
 
-O app é um arquivo único. Ele não envia nada para a internet e não guarda a
-planilha: ao fechar a página, o conteúdo some. Nada de dados reais de pacientes —
+O app é um arquivo único, com a leitura de `.xlsx` embutida sem CDN nem rede.
+Ele não envia nada para a internet e não guarda a planilha: ao fechar a página,
+o conteúdo some. Arquivos antigos `.xls` são recusados com uma mensagem simples
+orientando salvar como `.xlsx` ou `.csv`. Nada de dados reais de pacientes —
 use somente planilhas de artigos publicados, com dados fictícios, sintéticos ou
 anonimizados.
 
@@ -40,6 +44,22 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
 
 - importação do CSV fictício: 10 achados, 10 estudos, 18 colunas reconhecidas,
   nenhuma linha perdida, códigos A01–A10 na ordem;
+- leitura offline de `.xlsx` (Issue #16): importar um `.xlsx` com os mesmos
+  dados do CSV fictício produz exatamente o mesmo estado, resumo, cartões,
+  avisos, identidade do estudo e contagens;
+- fórmulas, abas e macros no `.xlsx`: fórmulas são lidas pelo valor
+  calculado/exibido (texto, número, porcentagem, decimais fixos, datas e
+  notação científica); outras abas (inclusive com abas reordenadas) e macros
+  (`vbaProject.bin` / macrosheets) não são usadas;
+- recusa do `.xls` antigo (por extensão `.xls` ou assinatura binária OLE2,
+  mesmo renomeado) e de formatos não suportados ou `.xlsx` corrompidos, com
+  mensagem simples e sem iniciar a importação nem alterar a sessão anterior;
+- compatibilidade do leitor embutido de `.xlsx`: ZIP sem compressão (STORE) e
+  comprimido (DEFLATE dinâmico, Huffman fixo, bloco não comprimido e Data
+  Descriptor), texto rico (`<r><t>`) ignorando fonética (`<rPh>`), quebras de
+  linha internas (`_x000D_`), colunas além de `Z` (`AA`), linhas vazias no meio
+  preservando o número da linha na aba, linhas vazias finais ignoradas e
+  planilha com 300 linhas;
 - avisos de FIC-09 (sem trecho literal) e FIC-10 (tema vazio → Sem tema);
 - resultado nulo de FIC-06 e FIC-08 como nulo, não como benefício;
 - campos entre aspas com quebra de linha; aspas após espaço no início do campo;
@@ -51,8 +71,8 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
 - linhas sem `autor_ano` ou `resultado` → aviso com linha e campo, sem descarte
   silencioso (os valores dessas linhas não são importados); `direcao`
   desconhecida → "não informado" com aviso;
-- segunda importação: só substitui a sessão após confirmação explícita; CSV
-  inválido mantém a sessão anterior;
+- segunda importação (CSV ou XLSX): só substitui a sessão após confirmação
+  explícita; arquivo inválido mantém a sessão anterior;
 - coluna obrigatória ausente → importação não começa, com mensagem clara;
 - identidade do estudo: mesmo `autor_ano` com `id_estudo` diferente vira dois
   estudos com aviso; linha sem `id_estudo` gera aviso de código ausente; mesmo
@@ -66,17 +86,22 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   (move para Sem tema, nunca apaga achado); vínculo de um achado a dois temas
   com o mesmo código, sem duplicar; **Sem tema** visível mesmo vazio; contagens
   por tema e totais gerais distintos (um achado em dois temas conta uma vez);
-- privacidade: o app não usa rede, armazenamento, `innerHTML` nem `eval`;
-  célula com `<script>` fica como texto.
+- privacidade e operação offline: o app não usa rede, URLs externas,
+  armazenamento, `innerHTML` nem `eval`; célula com `<script>` fica como texto;
+  leitura de `.xlsx` executa sem `fetch`/rede.
 
-O número da linha nos avisos é o número do registro (cabeçalho = 1), não a linha
-física da planilha. É uma decisão da Issue #15: com campos multilinha, é o
-registro que corresponde à linha da planilha.
+O número da linha nos avisos é o número do registro (cabeçalho = 1) no CSV e o
+número da linha na aba no `.xlsx`, mantendo correspondência com a planilha
+mesmo quando há campos multilinha.
 
 ### Aceite manual (não coberto por teste automático)
 
 - Abrir `sintese.html` com duplo clique e percorrer as 5 telas;
-- importar o CSV pelo seletor de arquivo e conferir resumo e avisos na tela;
+- importar o CSV e uma versão `.xlsx` equivalente pelo seletor de arquivo, com a
+  internet desligada (ou aba Network do navegador aberta), conferindo que nenhuma
+  requisição de rede é feita e que resumo, cartões, avisos e contagens batem;
+- selecionar um arquivo `.xls` antigo e conferir que aparece mensagem simples
+  orientando salvar como `.xlsx` ou `.csv`, sem iniciar a importação;
 - abrir a ficha de um achado e conferir a cadeia de rastreabilidade;
 - testar os filtros na tela "Visão geral";
 - na tela "Temas": criar um tema, renomear, excluir (confirmar que os achados
@@ -91,9 +116,9 @@ Registro do aceite manual fica na Issue do ticket correspondente.
 ## Estrutura
 
 ```
-app/sintese.html          app em arquivo único (núcleo + interface)
+app/sintese.html          app em arquivo único (núcleo + leitor .xlsx offline + interface)
 dados/estudos-ficticios.* conjunto fictício de teste (Issue #5)
-testes/nucleo.test.js     primeira suíte de testes automatizados
+testes/nucleo.test.js     suíte de testes automatizados (CSV e XLSX)
 docs/                     pesquisas e documentação de agentes
 GLOSSARY.md               vocabulário do domínio
 ```
