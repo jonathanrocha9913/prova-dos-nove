@@ -123,6 +123,10 @@
     border: 1px solid var(--linha); background: #fff; cursor: pointer;
   }
   button.mini:hover { border-color: var(--destaque); }
+  .acoes-tema input[type="text"] {
+    font: inherit; font-size: .9rem; padding: .25rem .5rem;
+    border: 1px solid var(--linha); border-radius: 6px; max-width: 14rem;
+  }
   .vinculos {
     border: 1px solid var(--linha); border-radius: 6px;
     padding: .5rem .8rem; margin: .6rem 0;
@@ -856,7 +860,25 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
 
   // Tela 3 — Temas: criar, renomear e excluir; excluir move achados para
   // Sem tema e nunca apaga. Vincular/desvincular achados é feito na ficha.
+  // Renomear e excluir usam edição inline na própria linha (sem janelas de
+  // diálogo, que podem ser bloqueadas por navegadores/visualizadores).
   var avisoTemas = '';
+  var editandoTema = null;   // chave do tema com campo de nome aberto
+  var excluindoTema = null;  // chave do tema aguardando confirmação na linha
+
+  // Devolve o foco para o botão da ação (ou para o campo) da linha do tema.
+  function focarAcao(chaveTema, acao) {
+    var itens = document.querySelectorAll('.item-tema');
+    for (var i = 0; i < itens.length; i++) {
+      if (itens[i].getAttribute('data-chave') !== chaveTema) { continue; }
+      var botoes = itens[i].querySelectorAll('button');
+      for (var j = 0; j < botoes.length; j++) {
+        if (botoes[j].getAttribute('data-acao') === acao) { botoes[j].focus(); return; }
+      }
+      var campos = itens[i].querySelectorAll('input');
+      if (campos.length > 0) { campos[0].focus(); return; }
+    }
+  }
 
   function renderTemas() {
     var caixa = document.getElementById('conteudo-temas');
@@ -936,43 +958,123 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }).forEach(function (tema) {
       var cont = Nucleo.contagens(estado, tema.chave);
       var item = el('div', 'item-tema');
+      item.setAttribute('data-chave', tema.chave);
       item.appendChild(el('span', 'nome-tema', tema.nome));
       item.appendChild(el('span', 'contagem-tema',
         cont.achados + ' achado(s), ' + cont.estudos + ' estudo(s)'));
 
       var acoes = el('span', 'acoes-tema');
-      var bRenomear = el('button', 'mini', 'Renomear');
-      bRenomear.type = 'button';
-      bRenomear.addEventListener('click', function () {
-        var resposta = window.prompt('Novo nome do tema “' + tema.nome + '”:', tema.nome);
-        if (resposta === null) { return; }
-        var nomeNovo = resposta.trim();
-        if (nomeNovo === '') { return; }
-        var chaveAntes = tema.chave;
-        estado = Nucleo.renomearTema(estado, tema.chave, nomeNovo);
-        if (tema.chave !== chaveAntes || tema.nome !== nomeNovo) {
-          avisoTemas = 'Tema renomeado para “' + nomeNovo + '”.';
-        } else {
-          avisoTemas = 'Não foi possível renomear: o nome “' + nomeNovo + '” já existe ou é reservado a Sem tema.';
-        }
-        renderTemas();
-        renderVisao();
-      });
-      acoes.appendChild(bRenomear);
 
-      var bExcluir = el('button', 'mini', 'Excluir');
-      bExcluir.type = 'button';
-      bExcluir.addEventListener('click', function () {
-        if (!window.confirm(
-          'Excluir o tema “' + tema.nome + '”?\n\nOs achados vão para Sem tema. Nada é apagado.')) {
-          return;
+      if (editandoTema === tema.chave) {
+        // Linha em edição: campo de nome + Salvar/Cancelar (sem janelinha).
+        var inputNome = document.createElement('input');
+        inputNome.type = 'text';
+        inputNome.value = tema.nome;
+        inputNome.setAttribute('aria-label', 'Novo nome do tema ' + tema.nome);
+        function salvarNome() {
+          var nomeNovo = inputNome.value.trim();
+          if (nomeNovo === '') {
+            avisoTemas = 'Digite um nome para o tema.';
+            renderTemas();
+            focarAcao(tema.chave, 'renomear');
+            return;
+          }
+          if (nomeNovo === tema.nome) {
+            avisoTemas = 'Nome não mudou.';
+            editandoTema = null;
+            renderTemas();
+            renderVisao();
+            focarAcao(tema.chave, 'renomear');
+            return;
+          }
+          var chaveAntes = tema.chave;
+          var nomeAntes = tema.nome;
+          estado = Nucleo.renomearTema(estado, tema.chave, nomeNovo);
+          if (tema.chave === chaveAntes && tema.nome === nomeAntes) {
+            avisoTemas = 'Não foi possível renomear: o nome “' + nomeNovo +
+              '” já existe ou é reservado a Sem tema.';
+            renderTemas();
+            focarAcao(tema.chave, 'renomear');
+            return;
+          }
+          avisoTemas = 'Tema renomeado para “' + tema.nome + '”.';
+          editandoTema = null;
+          renderTemas();
+          renderVisao();
+          focarAcao(tema.chave, 'renomear');
         }
-        estado = Nucleo.excluirTema(estado, tema.chave);
-        avisoTemas = 'Tema “' + tema.nome + '” excluído. Os achados foram para Sem tema.';
-        renderTemas();
-        renderVisao();
-      });
-      acoes.appendChild(bExcluir);
+        inputNome.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); salvarNome(); }
+          if (ev.key === 'Escape') {
+            editandoTema = null; avisoTemas = ''; renderTemas();
+            focarAcao(tema.chave, 'renomear');
+          }
+        });
+        var bSalvar = el('button', 'mini', 'Salvar');
+        bSalvar.type = 'button';
+        bSalvar.setAttribute('data-acao', 'salvar');
+        bSalvar.addEventListener('click', salvarNome);
+        var bCancelar = el('button', 'mini', 'Cancelar');
+        bCancelar.type = 'button';
+        bCancelar.setAttribute('data-acao', 'cancelar');
+        bCancelar.addEventListener('click', function () {
+          editandoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'renomear');
+        });
+        acoes.appendChild(inputNome);
+        acoes.appendChild(bSalvar);
+        acoes.appendChild(bCancelar);
+      } else if (excluindoTema === tema.chave) {
+        // Confirmação da exclusão na própria linha (sem janelinha).
+        acoes.appendChild(el('span', 'dica', 'Excluir? Os achados vão para Sem tema.'));
+        var bSim = el('button', 'mini', 'Sim, excluir');
+        bSim.type = 'button';
+        bSim.setAttribute('data-acao', 'sim-excluir');
+        bSim.addEventListener('click', function () {
+          estado = Nucleo.excluirTema(estado, tema.chave);
+          avisoTemas = 'Tema “' + tema.nome + '” excluído. Os achados foram para Sem tema.';
+          excluindoTema = null;
+          renderTemas();
+          renderVisao();
+        });
+        var bNao = el('button', 'mini', 'Cancelar');
+        bNao.type = 'button';
+        bNao.setAttribute('data-acao', 'nao-excluir');
+        bNao.addEventListener('click', function () {
+          excluindoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'excluir');
+        });
+        acoes.appendChild(bSim);
+        acoes.appendChild(bNao);
+      } else {
+        var bRenomear = el('button', 'mini', 'Renomear');
+        bRenomear.type = 'button';
+        bRenomear.setAttribute('data-acao', 'renomear');
+        bRenomear.addEventListener('click', function () {
+          editandoTema = tema.chave;
+          excluindoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'renomear');
+        });
+        acoes.appendChild(bRenomear);
+
+        var bExcluir = el('button', 'mini', 'Excluir');
+        bExcluir.type = 'button';
+        bExcluir.setAttribute('data-acao', 'excluir');
+        bExcluir.addEventListener('click', function () {
+          excluindoTema = tema.chave;
+          editandoTema = null;
+          avisoTemas = '';
+          renderTemas();
+          focarAcao(tema.chave, 'excluir');
+        });
+        acoes.appendChild(bExcluir);
+      }
 
       item.appendChild(acoes);
       painelLista.appendChild(item);
