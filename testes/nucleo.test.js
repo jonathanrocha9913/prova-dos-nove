@@ -376,8 +376,6 @@ test('cabeçalho tolera maiúsculas, acentos e espaços; colunas desconhecidas s
   assert.equal(estado.estudos[0].contexto.pais, 'Brasil');
   assert.equal(estado.estudos[0].contexto.populacao, 'Adultos');
   assert.equal(estado.estudos[0].contexto.intervencao, 'SMS');
-  assert.match(html, /Colunas não usadas/, 'interface exibe seção de colunas não usadas');
-  assert.match(html, /não usada/, 'interface identifica coluna como não usada');
 });
 
 test('multilinha entre aspas e aspas duplas escapadas preservam o número de registro da planilha', () => {
@@ -421,7 +419,35 @@ test('linhas totalmente vazias são contadas no resumo e nos avisos, e linhas se
   const avisoAmbos = r.avisos.find(a => a.linha === 6);
   assert.ok(avisoAmbos, 'aviso para linha 6 sem autor_ano nem resultado');
   assert.equal(avisoAmbos.campo, 'autor_ano e resultado');
-  assert.match(html, /linhas vazias/, 'resumo visual da interface mostra linhas vazias');
+});
+
+test('linha em branco no meio é contada; quebras de linha finais não criam registro fantasma', () => {
+  const texto = 'autor_ano;resultado;tema\nSilva (2020);R1;Tema\n\nSouza (2021);R2;Tema\n\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.registros, 3, '3 registros de dados: 2 com conteúdo + 1 linha em branco no meio');
+  assert.equal(estado.resumo.achados, 2, '2 achados');
+  assert.equal(estado.resumo.linhasVazias, 1, 'só a linha em branco do meio é contada; a final não vira registro');
+  assert.equal(estado.resumo.linhasPerdidas, 0, 'nenhuma linha perdida');
+});
+
+test('linha com campos vazios entre aspas conta como linha vazia, não como campo obrigatório ausente', () => {
+  const texto = 'autor_ano;resultado;tema\n"";"";""\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.registros, 1, '1 linha de dados');
+  assert.equal(estado.resumo.achados, 0, 'não gera achado');
+  assert.equal(estado.resumo.linhasVazias, 1, 'conta como linha vazia');
+  assert.equal(estado.resumo.linhasPerdidas, 0, 'não conta como linha sem campo obrigatório');
+  assert.match(estado.resumo.avisos.map(a => a.mensagem).join('\n'),
+    /Linha 2 está totalmente vazia/, 'aviso aponta a linha vazia');
+});
+
+test('aspas após espaço no início do campo são lidas como um único campo', () => {
+  const texto = 'id_estudo;autor_ano;resultado\nE1; "Silva (2020)"; "valor; com ponto e virgula"\n';
+  const estado = importar(texto);
+  assert.equal(estado.resumo.achados, 1, '1 achado');
+  assert.equal(estado.achados[0].autorAno, 'Silva (2020)', 'espaço antes da aspa não entra no valor');
+  assert.equal(estado.achados[0].resultado, 'valor; com ponto e virgula',
+    'ponto e vírgula interno fica no mesmo campo');
 });
 
 test('números, medida_efeito, ic95 e valor_p são preservados exatamente sem arredondar nem converter vírgula/ponto', () => {

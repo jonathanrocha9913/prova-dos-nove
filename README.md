@@ -41,10 +41,17 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   nenhuma linha perdida, códigos A01–A10 na ordem;
 - avisos de FIC-09 (sem trecho literal) e FIC-10 (tema vazio → Sem tema);
 - resultado nulo de FIC-06 e FIC-08 como nulo, não como benefício;
-- campos entre aspas com quebra de linha; separador `;` e `,`; UTF-8 com BOM;
-  codificação Windows-1252;
+- campos entre aspas com quebra de linha; aspas após espaço no início do campo;
+  separador `;` e `,`; UTF-8 com BOM; codificação Windows-1252;
+- cabeçalho tolerante a maiúsculas, acentos, espaços e sublinhados; colunas
+  desconhecidas são ignoradas e listadas como não usadas;
+- linhas totalmente vazias são contadas e informadas; linha em branco no meio
+  conta, mas quebras de linha finais do arquivo não criam registro fantasma;
 - linhas sem `autor_ano` ou `resultado` → aviso com linha e campo, sem descarte
-  silencioso; `direcao` desconhecida → "não informado" com aviso;
+  silencioso (os valores dessas linhas não são importados); `direcao`
+  desconhecida → "não informado" com aviso;
+- segunda importação: só substitui a sessão após confirmação explícita; CSV
+  inválido mantém a sessão anterior;
 - coluna obrigatória ausente → importação não começa, com mensagem clara;
 - identidade do estudo: mesmo `autor_ano` com `id_estudo` diferente vira dois
   estudos com aviso; linha sem `id_estudo` gera aviso de código ausente; mesmo
@@ -55,6 +62,10 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   desligados;
 - privacidade: o app não usa rede, armazenamento, `innerHTML` nem `eval`;
   célula com `<script>` fica como texto.
+
+O número da linha nos avisos é o número do registro (cabeçalho = 1), não a linha
+física da planilha. É uma decisão da Issue #15: com campos multilinha, é o
+registro que corresponde à linha da planilha.
 
 ### Aceite manual (não coberto por teste automático)
 

@@ -251,8 +251,11 @@ var Nucleo = (function () {
   }
 
   // CSV campo a campo: aspas, aspas duplas escapadas e quebra de linha dentro de aspas.
-  // O número da linha é o do registro (cabeçalho = 1), mesmo com quebra interna.
+  // O número da linha é o do registro (cabeçalho = 1), decisão da Issue #15:
+  // a "linha da planilha" corresponde ao registro mesmo quando um campo tem quebra interna.
   function analisarCsv(texto, separador) {
+    // Quebra de linha no fim do arquivo (ex.: linha final em branco do Excel) não vira registro.
+    texto = texto.replace(/(?:\r\n|\n|\r)+$/, '');
     var sep = separador || detectarSeparador(texto);
     var registros = [];
     var campos = [];
@@ -278,7 +281,8 @@ var Nucleo = (function () {
         }
         campo += c; i += 1; continue;
       }
-      if (c === '"' && campo === '') { dentroDeAspas = true; i += 1; continue; }
+      // Aspas abrem o campo também depois de espaços à esquerda (ex.: "Silva"; "valor; interno").
+      if (c === '"' && campo.trim() === '') { campo = ''; dentroDeAspas = true; i += 1; continue; }
       if (c === sep) { fecharCampo(); i += 1; continue; }
       if (c === '\r' && texto.charAt(i + 1) === '\n') { i += 1; continue; }
       if (c === '\n' || c === '\r') { fecharRegistro(); i += 1; continue; }
@@ -351,6 +355,8 @@ var Nucleo = (function () {
         var valor = registro.campos[indice];
         return valor == null ? '' : String(valor);
       }
+      // Campos vazios entre aspas (ex.: "";"";"") contam como vazios: linha sem
+      // nenhum conteúdo é linha vazia, não aviso de campo obrigatório ausente.
       var todosVazios = registro.campos.every(function (v) { return String(v == null ? '' : v).trim() === ''; });
       if (todosVazios) {
         linhasVazias += 1;
@@ -368,7 +374,7 @@ var Nucleo = (function () {
         if (semResultado) { camposFaltando.push('resultado'); }
         var campoAviso = camposFaltando.join(' e ');
         registrarAviso(linha, campoAviso,
-          'Linha ' + linha + ' sem valor em ' + campoAviso + ': não gerou achado (registro preservado nos avisos).');
+          'Linha ' + linha + ' sem valor em ' + campoAviso + ': não gerou achado.');
         return;
       }
 
