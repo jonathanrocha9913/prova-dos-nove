@@ -151,6 +151,7 @@
   }
   .tabela-rolavel {
     overflow-x: auto; border: 1px solid var(--linha); border-radius: 8px; background: var(--painel);
+    container-type: inline-size;
   }
   table.matriz { width: 100%; min-width: 56rem; border-collapse: collapse; font-size: .92rem; }
   table.matriz th, table.matriz td {
@@ -182,27 +183,38 @@
   tr.linha-detalhe td {
     background: #fafbfd; padding: .85rem 1rem; border-bottom: 2px solid var(--destaque);
   }
+  .detalhe-matriz {
+    position: sticky; left: 1rem; width: 100%;
+    max-width: calc(100vw - 4.5rem); max-width: calc(100cqi - 2rem);
+    overflow-wrap: break-word;
+  }
   .detalhe-matriz h4 { margin: 0 0 .5rem 0; font-size: 1rem; }
-  .detalhe-matriz dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .8rem; margin: .5rem 0; }
+  .detalhe-matriz dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .8rem; margin: .5rem 0; }
   .detalhe-matriz dt { font-weight: 600; font-size: .88rem; color: var(--suave); }
-  .detalhe-matriz dd { margin: 0; font-size: .92rem; }
+  .detalhe-matriz dd { margin: 0; font-size: .92rem; overflow-wrap: break-word; }
   .acoes-detalhe { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
   .acoes-detalhe .fechar { margin-top: 0; }
   .form-edicao {
     border: 1px solid var(--linha); border-radius: 6px; background: var(--painel);
-    padding: .75rem .9rem; margin-top: .7rem;
+    padding: .75rem .9rem; margin-top: .7rem; width: 100%; max-width: 100%;
   }
   .form-edicao h4 { margin: 0 0 .35rem 0; font-size: .96rem; }
   .form-edicao textarea, .form-edicao select {
-    font: inherit; width: 100%; padding: .4rem .55rem;
+    font: inherit; width: 100%; max-width: 100%; padding: .4rem .55rem;
     border: 1px solid var(--linha); border-radius: 6px; background: #fff; color: var(--texto);
   }
   .form-edicao textarea { min-height: 4.5rem; resize: vertical; }
   .erro-inline { color: var(--erro); font-size: .9rem; margin: .35rem 0; font-weight: 600; }
   :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
   @media (max-width: 480px) {
-    .ficha dl, .detalhe-matriz dl { grid-template-columns: 1fr; }
+    .ficha dl, .detalhe-matriz dl { grid-template-columns: minmax(0, 1fr); }
     .ficha dt, .detalhe-matriz dt { margin-top: .4rem; }
+    tr.linha-detalhe td { padding: .65rem; }
+    .detalhe-matriz {
+      left: .65rem;
+      max-width: calc(100vw - 3.6rem);
+      max-width: calc(100cqi - 1.3rem);
+    }
     nav.telas button { font-size: .88rem; padding: .4rem .6rem; }
   }
 </style>
@@ -1897,6 +1909,9 @@ var Nucleo = (function () {
     if (temSituacao) {
       var sit = String(alteracoes.situacaoTrecho == null ? '' : alteracoes.situacaoTrecho).trim();
       if (SITUACOES_TRECHO_VALIDAS.indexOf(sit) === -1) { return estado; }
+      if (sit === 'literal' && String(achado.trecho == null ? '' : achado.trecho).trim() === '') {
+        return estado;
+      }
       novaSituacao = sit;
     }
 
@@ -2599,6 +2614,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     var cSit = el('div', 'campo');
     var lSit = el('label', null, 'Situação do trecho-fonte');
     lSit.setAttribute('for', idSit);
+    var temTextoTrecho = String(achado.trecho == null ? '' : achado.trecho).trim() !== '';
     var sSit = document.createElement('select');
     sSit.id = idSit;
     [
@@ -2609,11 +2625,18 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       var opt = document.createElement('option');
       opt.value = par[0];
       opt.textContent = par[1];
+      if (par[0] === 'literal' && !temTextoTrecho) {
+        opt.disabled = true;
+      }
       sSit.appendChild(opt);
     });
     sSit.value = achado.situacaoTrecho;
     cSit.appendChild(lSit);
     cSit.appendChild(sSit);
+    if (!temTextoTrecho) {
+      cSit.appendChild(el('p', 'dica',
+        'Só é possível marcar como literal quando há texto vindo da planilha no campo trecho_fonte.'));
+    }
     form.appendChild(cSit);
 
     var cObs = el('div', 'campo');
@@ -2639,6 +2662,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
         erroEl.textContent = 'O resultado relatado não pode ficar vazio.';
         erroEl.hidden = false;
         tRes.focus();
+        return;
+      }
+      if (sSit.value === 'literal' && !temTextoTrecho) {
+        erroEl.textContent = 'Só é possível marcar como literal quando há texto vindo da planilha no campo trecho_fonte.';
+        erroEl.hidden = false;
+        sSit.focus();
         return;
       }
       estado = Nucleo.editarAchado(estado, achado.codigo, {

@@ -1718,6 +1718,109 @@ test('CSV e XLSX produzem exatamente a mesma matriz e o mesmo texto exportado', 
     'TSV gerado de .xlsx é idêntico ao do .csv');
 });
 
+test('editarAchado recusa situacaoTrecho literal com trecho_fonte vazio, código inexistente e alteracoes nulo', () => {
+  let estado = importar(
+    'id_estudo;autor_ano;resultado;trecho_fonte;tema\n' +
+    'F1;Alves (2022);Resultado sem citação;;Tema Base\n' +
+    'F2;Bruno (2023);Resultado com espaços;   ;Tema Base\n'
+  );
+  assert.equal(estado.achados[0].trecho, '');
+  assert.equal(estado.achados[0].situacaoTrecho, 'ausente');
+  assert.equal(estado.achados[0].semTrechoLiteral, true);
+  assert.equal(estado.achados[1].trecho, '');
+  assert.equal(estado.achados[1].situacaoTrecho, 'ausente');
+
+  estado = Nucleo.editarAchado(estado, 'A01', {
+    situacaoTrecho: 'literal',
+    observacoes: 'não deve salvar'
+  });
+  assert.equal(estado.achados[0].situacaoTrecho, 'ausente', 'literal recusado quando trecho_fonte está vazio');
+  assert.equal(estado.achados[0].semTrechoLiteral, true, 'marca semTrechoLiteral preservada');
+  assert.equal(estado.achados[0].observacoes, '', 'recusa não aplica alteração parcial');
+  const linhaA01 = Nucleo.matriz(estado).grupos.find(g => g.nome === 'Tema Base').linhas[0];
+  assert.ok(linhaA01.avisos.includes('Sem trecho literal (trecho ausente).'),
+    'aviso de sem trecho literal mantido na matriz');
+
+  // Mesmo quando o objeto tiver apenas espaços no trecho, literal continua recusado.
+  estado.achados[1].trecho = '   ';
+  estado = Nucleo.editarAchado(estado, 'A02', { situacaoTrecho: 'literal', resultado: 'Não deve salvar' });
+  assert.equal(estado.achados[1].situacaoTrecho, 'ausente');
+  assert.equal(estado.achados[1].resultado, 'Resultado com espaços');
+
+  // Código inexistente e alteracoes nulo preservam o estado sem erro.
+  const antesA01 = estado.achados[0].resultado;
+  const retInexistente = Nucleo.editarAchado(estado, 'A99', { resultado: 'Outro', observacoes: 'Nota' });
+  assert.equal(retInexistente, estado);
+  assert.equal(estado.achados[0].resultado, antesA01);
+
+  const retAltNulo = Nucleo.editarAchado(estado, 'A01', null);
+  assert.equal(retAltNulo, estado);
+  assert.equal(estado.achados[0].resultado, antesA01);
+
+  assert.equal(Nucleo.editarAchado(null, 'A01', { resultado: 'X' }), null);
+});
+
+test('matriz trata Sem tema vazio e reflete renomearTema e excluirTema', () => {
+  let estado = importar(
+    'id_estudo;autor_ano;resultado;tema\n' +
+    'E1;Silva (2021);Achado um;Tema Alfa\n' +
+    'E2;Souza (2022);Achado dois;Tema Beta\n'
+  );
+
+  // Quando todos os achados têm tema, Sem tema continua primeiro com 0 achados.
+  let m = Nucleo.matriz(estado);
+  assert.equal(m.grupos[0].chave, 'sem-tema');
+  assert.equal(m.grupos[0].nome, 'Sem tema');
+  assert.equal(m.grupos[0].contagemAchados, 0);
+  assert.equal(m.grupos[0].contagemEstudos, 0);
+  assert.deepEqual(m.grupos[0].linhas, []);
+
+  // Vincula A01 também ao Tema Beta e renomeia Tema Beta -> Tema Zeta.
+  estado = Nucleo.vincularAchado(estado, 'A01', 'tema beta');
+  estado = Nucleo.renomearTema(estado, 'tema beta', 'Tema Zeta');
+  m = Nucleo.matriz(estado);
+  assert.deepEqual(m.grupos.map(g => g.nome), ['Sem tema', 'Tema Alfa', 'Tema Zeta']);
+  const a01Alfa = m.grupos.find(g => g.nome === 'Tema Alfa').linhas.find(l => l.codigo === 'A01');
+  assert.deepEqual(a01Alfa.outrosTemas, ['Tema Zeta'], 'outrosTemas reflete renomeação');
+  assert.deepEqual(a01Alfa.temas, ['Tema Alfa', 'Tema Zeta']);
+
+  // Exclui Tema Zeta: tabela some, A02 vai para Sem tema e A01 permanece em Tema Alfa.
+  estado = Nucleo.excluirTema(estado, 'tema zeta');
+  m = Nucleo.matriz(estado);
+  assert.deepEqual(m.grupos.map(g => g.nome), ['Sem tema', 'Tema Alfa']);
+  assert.equal(m.totalAchados, 2, 'nenhum achado perdido ao excluir tema');
+  assert.equal(m.totalEstudos, 2);
+  assert.equal(m.totalVinculos, 2);
+  assert.equal(m.grupos[0].contagemAchados, 1);
+  assert.equal(m.grupos[0].linhas[0].codigo, 'A02');
+  assert.equal(m.grupos[0].linhas[0].semTema, true);
+  const a01Restante = m.grupos[1].linhas.find(l => l.codigo === 'A01');
+  assert.equal(a01Restante.emMultiplosTemas, false);
+  assert.deepEqual(a01Restante.outrosTemas, []);
+});
+
+test('matriz(null) e exportarMatrizTexto(null) retornam saída vazia segura', () => {
+  assert.deepEqual(Nucleo.matriz(null), {
+    grupos: [],
+    totalAchados: 0,
+    totalEstudos: 0,
+    totalVinculos: 0
+  });
+  assert.deepEqual(Nucleo.matriz(undefined), {
+    grupos: [],
+    totalAchados: 0,
+    totalEstudos: 0,
+    totalVinculos: 0
+  });
+  const tsvNulo = Nucleo.exportarMatrizTexto(null);
+  const linhas = tsvNulo.split('\n');
+  assert.equal(linhas.length, 1, 'apenas o cabeçalho quando estado é nulo');
+  const cols = linhas[0].split('\t');
+  assert.equal(cols.length, 12);
+  assert.equal(cols[0], 'Tema');
+  assert.equal(cols[11], 'Avisos');
+});
+
 test('interface da Matriz de síntese suporta expansão por teclado, rolagem horizontal e script válido', () => {
   assert.match(html, /<section[^>]*id="tela-matriz"[\s\S]*?<div id="conteudo-matriz"><\/div>/i,
     'tela-matriz usa contêiner dinâmico #conteudo-matriz');
@@ -1725,6 +1828,10 @@ test('interface da Matriz de síntese suporta expansão por teclado, rolagem hor
     'placeholder antigo da tela 4 foi substituído');
   assert.match(html, /\.tabela-rolavel\s*\{[^}]*overflow-x:\s*auto/i,
     'tabela da matriz tem rolagem horizontal para tela estreita');
+  assert.match(html, /\.detalhe-matriz\s*\{[^}]*position:\s*sticky[^}]*max-width:/i,
+    'painel expandido acompanha largura visível em telas estreitas');
+  assert.match(html, /opt\.disabled\s*=\s*true/,
+    'formulário desabilita opção literal quando trecho_fonte está vazio');
   assert.match(html, /aria-expanded/, 'controle de expansão expõe aria-expanded');
   assert.match(html, /aria-controls/, 'controle de expansão liga botão e linha detalhada via aria-controls');
 
