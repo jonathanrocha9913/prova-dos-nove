@@ -93,6 +93,26 @@
   .tag.aviso { background: var(--alerta-fundo); border-color: #e7c789; color: var(--alerta); }
   .tag.nulo { background: var(--erro-fundo); border-color: #f0b9b9; color: var(--erro); }
   .tag.direcao { background: var(--ok-fundo); border-color: #bfe3cd; color: var(--ok); }
+  .tag.repetido { background: var(--ok-fundo); border-color: #9fd0b1; color: var(--ok); font-weight: 600; }
+  .tag.possivel { background: var(--alerta-fundo); border-color: #e7c789; color: var(--alerta); }
+  .repeticoes .regra { margin: .2rem 0 .8rem 0; }
+  .par-repeticao {
+    border: 1px solid var(--linha); border-radius: 8px; padding: .8rem; margin: .8rem 0;
+    background: #fbfcfd;
+  }
+  .par-repeticao h4 { margin: 0 0 .3rem 0; font-size: 1rem; }
+  .par-repeticao .metadados { color: var(--suave); font-size: .9rem; margin: .2rem 0 .5rem 0; }
+  .comparacao-rolagem { overflow-x: auto; }
+  table.comparacao { width: 100%; border-collapse: collapse; margin: .4rem 0; min-width: 34rem; }
+  table.comparacao th, table.comparacao td {
+    border: 1px solid var(--linha); padding: .35rem .5rem; text-align: left;
+    vertical-align: top; font-size: .9rem;
+  }
+  table.comparacao th { background: var(--destaque-claro); }
+  table.comparacao td.rotulo { font-weight: 600; background: #fafbfc; width: 9rem; }
+  ul.diferencas { margin: .4rem 0; padding-left: 1.2rem; font-size: .92rem; }
+  .acoes-repeticao { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+  .status-repeticao { font-weight: 600; }
   .vazio {
     background: var(--painel); border: 1px dashed var(--linha); border-radius: 8px;
     padding: 1.4rem 1rem; color: var(--suave); text-align: center;
@@ -1486,6 +1506,9 @@ var Nucleo = (function () {
       estudos: estudos,
       temas: temas,
       filtros: criarFiltros(),
+      // Decisões humanas por par de códigos (chave "A01|A05"). O par é único
+      // na sessão, mesmo quando os dois achados compartilham mais de um tema.
+      repeticoes: {},
       resumo: {
         registros: linhas.length,
         achados: achados.length,
@@ -1608,23 +1631,35 @@ var Nucleo = (function () {
     return null;
   }
 
-  function passaFiltros(achado, filtros) {
-    var algumAtivo = filtros.semTrechoLiteral || filtros.semTema || filtros.resultadoNulo;
+  function passaFiltros(achado, filtros, codigosRepeticao) {
+    var algumAtivo = filtros.semTrechoLiteral || filtros.semTema || filtros.resultadoNulo ||
+      filtros.possivelRepeticao;
     if (!algumAtivo) { return true; }
     if (filtros.semTrechoLiteral && achado.semTrechoLiteral) { return true; }
     if (filtros.semTema && achado.temaChaves.length === 0) { return true; }
     if (filtros.resultadoNulo && achado.resultadoNulo) { return true; }
+    if (filtros.possivelRepeticao && codigosRepeticao && codigosRepeticao[achado.codigo]) {
+      return true;
+    }
     return false;
   }
 
-  // Filtros da sessão: sempre o trio completo, para não depender de cada chamador lembrar os três.
+  // Filtros da sessão: sempre o conjunto completo, para não depender de cada
+  // chamador lembrar de todos. "possivelRepeticao" usa os pares pendentes ou
+  // confirmados; pares rejeitados não entram no filtro.
   function criarFiltros(ajustes) {
-    var base = { semTrechoLiteral: false, semTema: false, resultadoNulo: false };
+    var base = {
+      semTrechoLiteral: false,
+      semTema: false,
+      resultadoNulo: false,
+      possivelRepeticao: false
+    };
     if (!ajustes) { return base; }
     return {
       semTrechoLiteral: 'semTrechoLiteral' in ajustes ? !!ajustes.semTrechoLiteral : base.semTrechoLiteral,
       semTema: 'semTema' in ajustes ? !!ajustes.semTema : base.semTema,
-      resultadoNulo: 'resultadoNulo' in ajustes ? !!ajustes.resultadoNulo : base.resultadoNulo
+      resultadoNulo: 'resultadoNulo' in ajustes ? !!ajustes.resultadoNulo : base.resultadoNulo,
+      possivelRepeticao: 'possivelRepeticao' in ajustes ? !!ajustes.possivelRepeticao : base.possivelRepeticao
     };
   }
 
@@ -1635,10 +1670,14 @@ var Nucleo = (function () {
       estudos: estado.estudos,
       temas: estado.temas,
       resumo: estado.resumo,
+      repeticoes: estado.repeticoes,
       filtros: criarFiltros({
         semTrechoLiteral: ajustes && 'semTrechoLiteral' in ajustes ? ajustes.semTrechoLiteral : atuais.semTrechoLiteral,
         semTema: ajustes && 'semTema' in ajustes ? ajustes.semTema : atuais.semTema,
-        resultadoNulo: ajustes && 'resultadoNulo' in ajustes ? ajustes.resultadoNulo : atuais.resultadoNulo
+        resultadoNulo: ajustes && 'resultadoNulo' in ajustes ? ajustes.resultadoNulo : atuais.resultadoNulo,
+        possivelRepeticao: ajustes && 'possivelRepeticao' in ajustes
+          ? ajustes.possivelRepeticao
+          : atuais.possivelRepeticao
       })
     };
   }
@@ -1777,7 +1816,21 @@ var Nucleo = (function () {
   // distintos, já aplicando os filtros da sessão. Totais gerais são distintos:
   // um achado em dois temas conta uma vez no total.
   function visao(estado) {
-    var visiveis = estado.achados.filter(function (a) { return passaFiltros(a, estado.filtros); });
+    // O filtro por repetição precisa dos pares atuais. Pendentes e confirmados
+    // entram; rejeitados não, porque a decisão humana já os descartou.
+    var codigosRepeticao = null;
+    if (estado.filtros.possivelRepeticao) {
+      codigosRepeticao = {};
+      possiveisRepeticoes(estado).forEach(function (par) {
+        if (par.status === 'rejeitada') { return; }
+        codigosRepeticao[par.codigoA] = true;
+        codigosRepeticao[par.codigoB] = true;
+      });
+    }
+
+    var visiveis = estado.achados.filter(function (a) {
+      return passaFiltros(a, estado.filtros, codigosRepeticao);
+    });
     var estudosVisiveis = {};
     visiveis.forEach(function (a) { estudosVisiveis[a.estudoChave] = true; });
 
@@ -1810,6 +1863,225 @@ var Nucleo = (function () {
     };
   }
 
+  // --- Possível repetição entre estudos (Issue #19) -------------------------
+  // Regra textual, transparente e offline. Dois achados só viram candidatos
+  // quando:
+  //   1. vêm de estudos diferentes;
+  //   2. compartilham ao menos um tema de verdade (Sem tema não conta);
+  //   3. os dois têm a mesma direção informada — direção diferente é tratada
+  //      como possível divergência, não como repetição;
+  //   4. o conteúdo do desfecho + resultado compartilha pelo menos 2 termos
+  //      significativos e similaridade de Jaccard >= 25%.
+  // Números são descartados, e palavras comuns/medidas genéricas não contam
+  // como sinal. O par é único na sessão, mesmo que compartilhe dois temas.
+
+  var STATUS_REPETICAO = { pendente: true, confirmada: true, rejeitada: true };
+  var LIMIAR_SEMELHANCA = 0.25;
+  var MIN_TERMOS_COMUNS = 2;
+  var TERMOS_IGNORADOS = {};
+  [
+    'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+    'em', 'na', 'no', 'nas', 'nos', 'por', 'pela', 'pelo', 'pelas', 'pelos', 'com',
+    'sem', 'e', 'ou', 'que', 'se', 'ao', 'aos', 'apos', 'entre', 'contra', 'sobre',
+    'para', 'como', 'foi', 'foram', 'ser', 'sao', 'esta', 'estao', 'este', 'esse',
+    'essa', 'isso', 'seu', 'sua', 'seus', 'suas', 'mais', 'menos', 'muito', 'pouco',
+    'todos', 'todas', 'todo', 'toda', 'nao', 'nenhuma', 'nenhum', 'apenas', 'tambem',
+    'ainda', 'ja', 'quando', 'onde', 'qual', 'quais', 'quanto', 'quantos', 'grupo',
+    'grupos', 'media', 'medio', 'medias', 'medido', 'medida', 'medidas', 'valor',
+    'valores', 'ponto', 'pontos', 'diferenca', 'diferencas', 'resultado', 'resultados',
+    'relatado', 'relatada', 'relataram', 'apresentou', 'apresentaram', 'observada',
+    'observado', 'significativa', 'significativo', 'estatistica', 'estatisticamente'
+  ].forEach(function (termo) { TERMOS_IGNORADOS[termo] = true; });
+
+  function chavePar(codigoA, codigoB) {
+    return codigoA < codigoB ? codigoA + '|' + codigoB : codigoB + '|' + codigoA;
+  }
+
+  // Prefixo curto: aproxima plurais e flexões (ex.: "tomadas" e "tomar").
+  function radicalRepeticao(palavra) {
+    return palavra.length > 4 ? palavra.slice(0, 4) : palavra;
+  }
+
+  function termosComparaveis(achado) {
+    var texto = normalizarTexto((achado.desfecho || '') + ' ' + (achado.resultado || ''));
+    var palavras = texto.split(/[^a-z0-9]+/);
+    var vistos = {};
+    var termos = [];
+    palavras.forEach(function (palavra) {
+      if (palavra === '' || palavra.length < 3 || /^[0-9]+$/.test(palavra)) { return; }
+      if (TERMOS_IGNORADOS[palavra]) { return; }
+      var radical = radicalRepeticao(palavra);
+      if (vistos[radical]) { return; }
+      vistos[radical] = true;
+      termos.push({ radical: radical, palavra: palavra });
+    });
+    return termos;
+  }
+
+  function direcaoCompativel(a, b) {
+    return a.direcaoInformada && b.direcaoInformada &&
+      normalizarTexto(a.direcao) === normalizarTexto(b.direcao);
+  }
+
+  function diferencasDeContexto(estudoA, estudoB) {
+    var campos = [
+      ['País', 'pais'],
+      ['Desenho', 'desenho'],
+      ['População', 'populacao'],
+      ['Amostra', 'amostra'],
+      ['Intervenção', 'intervencao'],
+      ['Comparador', 'comparador']
+    ];
+    var diferencas = [];
+    campos.forEach(function (campo) {
+      var valorA = estudoA && estudoA.contexto ? estudoA.contexto[campo[1]] : '';
+      var valorB = estudoB && estudoB.contexto ? estudoB.contexto[campo[1]] : '';
+      if (normalizarTexto(valorA) !== normalizarTexto(valorB)) {
+        diferencas.push({
+          campo: campo[0],
+          valorA: valorA || 'não informado',
+          valorB: valorB || 'não informado'
+        });
+      }
+    });
+    return diferencas;
+  }
+
+  function possiveisRepeticoes(estado) {
+    var porChave = {};
+    var ordem = [];
+    // Tokeniza cada achado uma única vez; a comparação de pares só faz a
+    // interseção dos conjuntos já prontos.
+    var termosPorCodigo = {};
+    estado.achados.forEach(function (a) {
+      termosPorCodigo[a.codigo] = termosComparaveis(a);
+    });
+    var estudoPorChave = {};
+    estado.estudos.forEach(function (e) { estudoPorChave[e.chave] = e; });
+
+    temasOrdenados(estado).forEach(function (tema) {
+      var doTema = estado.achados.filter(function (a) {
+        return a.temaChaves.indexOf(tema.chave) !== -1;
+      });
+      for (var i = 0; i < doTema.length; i++) {
+        for (var j = i + 1; j < doTema.length; j++) {
+          var a = doTema[i];
+          var b = doTema[j];
+          if (a.estudoChave === b.estudoChave) { continue; }
+          if (!direcaoCompativel(a, b)) { continue; }
+
+          var chave = chavePar(a.codigo, b.codigo);
+          var par = porChave[chave];
+          if (!par) {
+            var termosA = termosPorCodigo[a.codigo];
+            var termosB = termosPorCodigo[b.codigo];
+            var radicaisB = {};
+            termosB.forEach(function (t) { radicaisB[t.radical] = true; });
+            var comuns = termosA.filter(function (t) { return radicaisB[t.radical]; });
+            var uniao = termosA.length + termosB.length - comuns.length;
+            var semelhanca = uniao === 0 ? 0 : comuns.length / uniao;
+            if (comuns.length < MIN_TERMOS_COMUNS || semelhanca < LIMIAR_SEMELHANCA) {
+              continue;
+            }
+            var estudoA = estudoPorChave[a.estudoChave] || null;
+            var estudoB = estudoPorChave[b.estudoChave] || null;
+            par = {
+              chave: chave,
+              codigoA: a.codigo,
+              codigoB: b.codigo,
+              achadoA: a,
+              achadoB: b,
+              estudoA: estudoA,
+              estudoB: estudoB,
+              temas: [],
+              termosComuns: comuns.map(function (t) { return t.palavra; }),
+              semelhanca: semelhanca,
+              status: 'pendente',
+              diferencasContexto: diferencasDeContexto(estudoA, estudoB)
+            };
+            porChave[chave] = par;
+            ordem.push(chave);
+          }
+          if (!par.temas.some(function (t) { return t.chave === tema.chave; })) {
+            par.temas.push({ chave: tema.chave, nome: tema.nome });
+          }
+        }
+      }
+    });
+
+    var pares = ordem.map(function (chave) { return porChave[chave]; });
+    pares.forEach(function (par) {
+      var decisao = estado.repeticoes && estado.repeticoes[par.chave];
+      par.status = STATUS_REPETICAO[decisao] ? decisao : 'pendente';
+    });
+    pares.sort(function (a, b) {
+      return a.chave < b.chave ? -1 : (a.chave > b.chave ? 1 : 0);
+    });
+    return pares;
+  }
+
+  // Confirmar ou rejeitar só grava o status do par. Nenhum achado, estudo,
+  // número ou trecho é fundido, apagado ou alterado.
+  function decidirRepeticao(estado, chave, status) {
+    if (!estado || !STATUS_REPETICAO[status]) { return estado; }
+    var partes = String(chave || '').split('|');
+    if (partes.length !== 2) { return estado; }
+    var a = achadoPorCodigo(estado.achados, partes[0]);
+    var b = achadoPorCodigo(estado.achados, partes[1]);
+    if (!a || !b || a.codigo === b.codigo || a.estudoChave === b.estudoChave) {
+      return estado;
+    }
+    if (!estado.repeticoes) { estado.repeticoes = {}; }
+    estado.repeticoes[chavePar(a.codigo, b.codigo)] = status;
+    return estado;
+  }
+
+  // Status mais forte de um achado em todos os pares atuais: confirmada >
+  // pendente > rejeitada. Um achado pode participar de mais de um par.
+  function statusRepeticaoAchado(estado, codigo) {
+    var pesos = { confirmada: 3, pendente: 2, rejeitada: 1 };
+    var melhor = null;
+    possiveisRepeticoes(estado).forEach(function (par) {
+      if (par.codigoA !== codigo && par.codigoB !== codigo) { return; }
+      if (!melhor || pesos[par.status] > pesos[melhor]) { melhor = par.status; }
+    });
+    return melhor;
+  }
+
+  // Rótulos por código, calculados uma vez por renderização: a interface não
+  // recalcula todos os pares para cada cartão.
+  function rotulosRepeticao(estado) {
+    var pesos = { confirmada: 3, pendente: 2, rejeitada: 1 };
+    var statusPorCodigo = {};
+    possiveisRepeticoes(estado).forEach(function (par) {
+      [par.codigoA, par.codigoB].forEach(function (codigo) {
+        if (!statusPorCodigo[codigo] || pesos[par.status] > pesos[statusPorCodigo[codigo]]) {
+          statusPorCodigo[codigo] = par.status;
+        }
+      });
+    });
+    var rotulos = {};
+    Object.keys(statusPorCodigo).forEach(function (codigo) {
+      var status = statusPorCodigo[codigo];
+      if (status === 'confirmada') { rotulos[codigo] = 'Achado repetido'; }
+      else if (status === 'pendente') { rotulos[codigo] = 'Possível repetição'; }
+    });
+    return rotulos;
+  }
+
+  // Rótulo visível: "Achado repetido" só depois da confirmação humana.
+  function rotuloRepeticao(estado, codigo) {
+    return rotulosRepeticao(estado)[codigo] || null;
+  }
+
+  function textoRegraRepeticao() {
+    return 'Comparação textual transparente, sem IA nem serviço externo: dois achados ' +
+      'de estudos diferentes, no mesmo tema, com a mesma direção informada, cujo ' +
+      'desfecho e resultado compartilham pelo menos 2 termos significativos e ' +
+      'similaridade de pelo menos 25% (Jaccard). Números não contam; tema ou número ' +
+      'igual, isoladamente, não marca repetição. A decisão é sempre humana.';
+  }
+
   return {
     decodificarBytes: decodificarBytes,
     importarCsv: importarCsv,
@@ -1828,7 +2100,13 @@ var Nucleo = (function () {
     temasDoAchado: temasDoAchado,
     avisosDoAchado: avisosDoAchado,
     temasOrdenados: temasOrdenados,
-    contagens: contagens
+    contagens: contagens,
+    possiveisRepeticoes: possiveisRepeticoes,
+    decidirRepeticao: decidirRepeticao,
+    statusRepeticaoAchado: statusRepeticaoAchado,
+    rotuloRepeticao: rotuloRepeticao,
+    rotulosRepeticao: rotulosRepeticao,
+    textoRegraRepeticao: textoRegraRepeticao
   };
 })();
 if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; }
@@ -2200,7 +2478,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     [
       ['semTrechoLiteral', 'Sem trecho literal'],
       ['semTema', 'Sem tema'],
-      ['resultadoNulo', 'Resultado nulo']
+      ['resultadoNulo', 'Resultado nulo'],
+      ['possivelRepeticao', 'Possível repetição']
     ].forEach(function (par) {
       var id = 'filtro-' + par[0];
       var label = el('label');
@@ -2224,6 +2503,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     });
     caixa.appendChild(filtros);
 
+    caixa.appendChild(painelRepeticoes());
+
+    // Calculado uma vez por renderização: os cartões só consultam o mapa.
+    var rotulosRep = Nucleo.rotulosRepeticao(estado);
+
     vista.grupos.forEach(function (grupo) {
       var secao = el('section', 'grupo-tema');
       var h3 = el('h3');
@@ -2234,23 +2518,178 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
 
       if (grupo.achados.length === 0) {
         var semFiltro = !estado.filtros.semTrechoLiteral && !estado.filtros.semTema &&
-          !estado.filtros.resultadoNulo;
+          !estado.filtros.resultadoNulo && !estado.filtros.possivelRepeticao;
         secao.appendChild(el('p', 'sem-resultado',
           grupo.chave === 'sem-tema' ? 'Nenhum achado sem tema.'
             : (semFiltro ? 'Nenhum achado neste tema ainda — vincule pela ficha do achado.'
               : 'Nenhum achado neste tema com os filtros atuais.')));
       } else {
         var grade = el('div', 'cartoes');
-        grupo.achados.forEach(function (a) { grade.appendChild(cartao(a)); });
+        grupo.achados.forEach(function (a) { grade.appendChild(cartao(a, rotulosRep)); });
         secao.appendChild(grade);
       }
       caixa.appendChild(secao);
     });
 
-    if (achadoAberto) { caixa.appendChild(ficha(achadoAberto)); }
+    if (achadoAberto) { caixa.appendChild(ficha(achadoAberto, rotulosRep)); }
   }
 
-  function cartao(a) {
+  function valorTexto(valor) {
+    return valor != null && String(valor).trim() !== '' ? String(valor) : 'não informado';
+  }
+
+  function rotuloStatusPar(status) {
+    if (status === 'confirmada') { return 'Achado repetido (confirmado)'; }
+    if (status === 'rejeitada') { return 'Repetição rejeitada'; }
+    return 'Possível repetição (aguardando decisão)';
+  }
+
+  function textoTrecho(a) {
+    return a.situacaoTrecho === 'literal'
+      ? valorTexto(a.trecho)
+      : 'Sem trecho literal (' + Nucleo.descreverSituacao(a.situacaoTrecho) + ')';
+  }
+
+  function adicionarLinhaComparacao(tabela, rotulo, valorA, valorB) {
+    var tr = el('tr');
+    tr.appendChild(el('td', 'rotulo', rotulo));
+    tr.appendChild(el('td', null, valorTexto(valorA)));
+    tr.appendChild(el('td', null, valorTexto(valorB)));
+    tabela.appendChild(tr);
+  }
+
+  function contextoDoEstudo(estudo, campo) {
+    return estudo && estudo.contexto ? valorTexto(estudo.contexto[campo]) : 'não informado';
+  }
+
+  function parRepeticao(par) {
+    var bloco = el('article', 'par-repeticao');
+    bloco.setAttribute('data-par', par.chave);
+    bloco.appendChild(el('h4', null,
+      par.codigoA + ' · ' + par.achadoA.autorAno + '  ×  ' +
+      par.codigoB + ' · ' + par.achadoB.autorAno));
+
+    var meta = el('p', 'metadados');
+    meta.appendChild(el('span', 'status-repeticao', rotuloStatusPar(par.status)));
+    meta.appendChild(document.createTextNode(
+      ' · Tema(s) em comum: ' + par.temas.map(function (t) { return t.nome; }).join(', ') +
+      ' · Semelhança textual: ' + Math.round(par.semelhanca * 100) + '%' +
+      ' · Termos em comum: ' + par.termosComuns.join(', ') + '.'));
+    bloco.appendChild(meta);
+
+    var rolagem = el('div', 'comparacao-rolagem');
+    var tabela = el('table', 'comparacao');
+    var thead = el('thead');
+    var trCabecalho = el('tr');
+    trCabecalho.appendChild(el('th', null, 'Campo'));
+    trCabecalho.appendChild(el('th', null, par.codigoA + ' — ' + par.achadoA.autorAno));
+    trCabecalho.appendChild(el('th', null, par.codigoB + ' — ' + par.achadoB.autorAno));
+    thead.appendChild(trCabecalho);
+    tabela.appendChild(thead);
+
+    var tbody = el('tbody');
+    adicionarLinhaComparacao(tbody, 'Estudo',
+      par.achadoA.autorAno + (par.achadoA.idEstudo ? ' · ' + par.achadoA.idEstudo : ' · sem id_estudo'),
+      par.achadoB.autorAno + (par.achadoB.idEstudo ? ' · ' + par.achadoB.idEstudo : ' · sem id_estudo'));
+    adicionarLinhaComparacao(tbody, 'Tema(s)',
+      Nucleo.temasDoAchado(estado, par.achadoA).join(', ') || 'Sem tema',
+      Nucleo.temasDoAchado(estado, par.achadoB).join(', ') || 'Sem tema');
+    adicionarLinhaComparacao(tbody, 'Desfecho', par.achadoA.desfecho, par.achadoB.desfecho);
+    adicionarLinhaComparacao(tbody, 'Resultado relatado', par.achadoA.resultado, par.achadoB.resultado);
+    adicionarLinhaComparacao(tbody, 'Medida de efeito', par.achadoA.medida, par.achadoB.medida);
+    adicionarLinhaComparacao(tbody, 'IC 95%', par.achadoA.ic95, par.achadoB.ic95);
+    adicionarLinhaComparacao(tbody, 'Valor de p', par.achadoA.valorP, par.achadoB.valorP);
+    adicionarLinhaComparacao(tbody, 'Direção',
+      par.achadoA.resultadoNulo ? par.achadoA.direcao + ' — resultado nulo (não é benefício)' : par.achadoA.direcao,
+      par.achadoB.resultadoNulo ? par.achadoB.direcao + ' — resultado nulo (não é benefício)' : par.achadoB.direcao);
+    adicionarLinhaComparacao(tbody, 'Trecho-fonte', textoTrecho(par.achadoA), textoTrecho(par.achadoB));
+    adicionarLinhaComparacao(tbody, 'Linha da planilha', par.achadoA.linha, par.achadoB.linha);
+    adicionarLinhaComparacao(tbody, 'Localização no artigo', par.achadoA.localizacao, par.achadoB.localizacao);
+    adicionarLinhaComparacao(tbody, 'Observações', par.achadoA.observacoes, par.achadoB.observacoes);
+    adicionarLinhaComparacao(tbody, 'País', contextoDoEstudo(par.estudoA, 'pais'), contextoDoEstudo(par.estudoB, 'pais'));
+    adicionarLinhaComparacao(tbody, 'Desenho', contextoDoEstudo(par.estudoA, 'desenho'), contextoDoEstudo(par.estudoB, 'desenho'));
+    adicionarLinhaComparacao(tbody, 'População', contextoDoEstudo(par.estudoA, 'populacao'), contextoDoEstudo(par.estudoB, 'populacao'));
+    adicionarLinhaComparacao(tbody, 'Amostra', contextoDoEstudo(par.estudoA, 'amostra'), contextoDoEstudo(par.estudoB, 'amostra'));
+    adicionarLinhaComparacao(tbody, 'Intervenção', contextoDoEstudo(par.estudoA, 'intervencao'), contextoDoEstudo(par.estudoB, 'intervencao'));
+    adicionarLinhaComparacao(tbody, 'Comparador', contextoDoEstudo(par.estudoA, 'comparador'), contextoDoEstudo(par.estudoB, 'comparador'));
+    tabela.appendChild(tbody);
+    rolagem.appendChild(tabela);
+    bloco.appendChild(rolagem);
+
+    bloco.appendChild(el('h5', null, 'Diferenças de contexto'));
+    if (par.diferencasContexto.length === 0) {
+      bloco.appendChild(el('p', 'dica', 'Nenhuma diferença nos campos de contexto disponíveis.'));
+    } else {
+      var listaDifs = el('ul', 'diferencas');
+      par.diferencasContexto.forEach(function (dif) {
+        listaDifs.appendChild(el('li', null,
+          dif.campo + ': ' + dif.valorA + ' ≠ ' + dif.valorB));
+      });
+      bloco.appendChild(listaDifs);
+    }
+
+    function botaoDecisao(texto, status, acao) {
+      var botao = el('button', 'fechar', texto);
+      botao.type = 'button';
+      botao.setAttribute('data-par', par.chave);
+      botao.setAttribute('data-acao', acao);
+      if (par.status === status) { botao.setAttribute('aria-pressed', 'true'); }
+      botao.addEventListener('click', function () {
+        estado = Nucleo.decidirRepeticao(estado, par.chave, status);
+        achadoAberto = null;
+        renderVisao();
+        var alvo = document.querySelector('button[data-par="' + par.chave +
+          '"][data-acao="' + acao + '"]');
+        if (alvo) { alvo.focus(); }
+      });
+      return botao;
+    }
+
+    var acoes = el('div', 'acoes-repeticao');
+    acoes.appendChild(botaoDecisao('Confirmar', 'confirmada', 'confirmar'));
+    acoes.appendChild(botaoDecisao('Rejeitar', 'rejeitada', 'rejeitar'));
+    bloco.appendChild(acoes);
+    return bloco;
+  }
+
+  function painelRepeticoes() {
+    var painel = el('section', 'painel repeticoes');
+    painel.appendChild(el('h3', null, 'Possíveis repetições entre estudos'));
+    painel.appendChild(el('p', 'dica regra', Nucleo.textoRegraRepeticao()));
+
+    var pesos = { pendente: 0, confirmada: 1, rejeitada: 2 };
+    var pares = Nucleo.possiveisRepeticoes(estado).slice().sort(function (a, b) {
+      if (pesos[a.status] !== pesos[b.status]) { return pesos[a.status] - pesos[b.status]; }
+      return a.chave < b.chave ? -1 : (a.chave > b.chave ? 1 : 0);
+    });
+
+    if (pares.length === 0) {
+      painel.appendChild(el('p', 'sem-resultado',
+        'Nenhuma possível repetição encontrada com a regra atual. O mesmo tema ou o mesmo número, isoladamente, não marca repetição.'));
+      return painel;
+    }
+
+    var pendentes = pares.filter(function (p) { return p.status === 'pendente'; }).length;
+    var confirmados = pares.filter(function (p) { return p.status === 'confirmada'; }).length;
+    var rejeitados = pares.filter(function (p) { return p.status === 'rejeitada'; }).length;
+    painel.appendChild(el('p', 'dica',
+      pendentes + ' pendente(s), ' + confirmados + ' confirmado(s), ' + rejeitados +
+      ' rejeitado(s). Confirmar ou rejeitar não funde, apaga nem altera achados.'));
+
+    // Limite de exibição: evita montar milhares de tabelas quando muitas linhas
+    // compartilham o mesmo tema. A regra continua calculando todos os pares.
+    var LIMITE_PARES_EXIBIDOS = 50;
+    var exibidos = pares.slice(0, LIMITE_PARES_EXIBIDOS);
+    if (pares.length > exibidos.length) {
+      painel.appendChild(el('p', 'dica',
+        'Mostrando os primeiros ' + exibidos.length + ' de ' + pares.length +
+        ' pares candidatos. Refine os temas ou rejeite os pares já conferidos para ver os demais.'));
+    }
+    exibidos.forEach(function (par) { painel.appendChild(parRepeticao(par)); });
+    return painel;
+  }
+
+  function cartao(a, rotulosRep) {
     var b = el('button', 'cartao');
     b.type = 'button';
     b.setAttribute('aria-expanded', achadoAberto && achadoAberto.codigo === a.codigo ? 'true' : 'false');
@@ -2271,6 +2710,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }
     if (a.resultadoNulo) { tags.appendChild(el('span', 'tag nulo', 'Resultado nulo')); }
     if (a.semTrechoLiteral) { tags.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
+    var rotuloRep = rotulosRep ? rotulosRep[a.codigo] : null;
+    if (rotuloRep === 'Achado repetido') {
+      tags.appendChild(el('span', 'tag repetido', rotuloRep));
+    } else if (rotuloRep) {
+      tags.appendChild(el('span', 'tag possivel', rotuloRep));
+    }
     b.appendChild(tags);
 
     var avisosExibidos = Nucleo.avisosDoAchado(a);
@@ -2291,7 +2736,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     return b;
   }
 
-  function ficha(a) {
+  function ficha(a, rotulosRep) {
     var bloco = el('div', 'ficha');
     bloco.setAttribute('tabindex', '-1');
     bloco.appendChild(el('h3', null, a.codigo + ' — ' + a.autorAno + (a.idEstudo ? ' (' + a.idEstudo + ')' : '')));
@@ -2334,6 +2779,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       Nucleo.descreverSituacao(a.situacaoTrecho) + ' — sem trecho literal');
     par('Observações', a.observacoes);
     bloco.appendChild(dl);
+
+    var rotuloRepFicha = rotulosRep ? rotulosRep[a.codigo] : null;
+    if (rotuloRepFicha) {
+      bloco.appendChild(el('p', 'status-repeticao', rotuloRepFicha +
+        (rotuloRepFicha === 'Achado repetido'
+          ? ' — confirmado pela pesquisadora; os dados originais não foram alterados.'
+          : ' — aguardando sua decisão na Visão geral.')));
+    }
 
     // Vinculação a temas: um achado pode ficar em nenhum, um ou vários temas,
     // sempre com o mesmo código — marcar não duplica o achado.

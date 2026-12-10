@@ -7,8 +7,9 @@ Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de sof
 Aplicativo local de apoio à síntese de uma revisão sistemática: lê a planilha de
 extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
 origem de cada um (estudo, linha e trecho), agrupa os achados por tema (criar,
-renomear, excluir e vincular sem perder achados) e prepara o terreno para a
-matriz e o prompt de verificação.
+renomear, excluir e vincular sem perder achados), sinaliza possíveis repetições
+entre estudos para confirmação humana e prepara o terreno para a matriz e o
+prompt de verificação.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
 
 ### Como abrir o app
@@ -36,6 +37,26 @@ pacotes — os testes usam apenas a biblioteca padrão).
 ```powershell
 node --test testes/nucleo.test.js
 ```
+
+### Regra de possível repetição
+
+A marcação é **textual, transparente e offline** (sem IA e sem serviço
+externo). Dois achados só aparecem como candidatos quando:
+
+1. vêm de **estudos diferentes**;
+2. compartilham ao menos um **tema** de verdade (o grupo **Sem tema** não conta);
+3. os dois têm a **mesma direção informada** — direção diferente é tratada como
+   possível divergência, não como repetição;
+4. o conteúdo do **desfecho + resultado** compartilha ao menos **2 termos
+   significativos** e similaridade de **pelo menos 25% (Jaccard)** depois de
+   remover palavras comuns, medidas genéricas e números.
+
+Números são ignorados: tema ou número igual, isoladamente, não marca repetição.
+Cada par é único na sessão, mesmo quando os dois achados compartilham dois temas.
+O app mostra os candidatos lado a lado (estudo, resultado, números, trecho e
+diferenças de contexto). **Confirmar** ou **Rejeitar** muda apenas o status; os
+achados, estudos, números e trechos não são fundidos, apagados ou alterados.
+“Achado repetido” só aparece depois da confirmação humana.
 
 ### O que os testes cobrem
 
@@ -86,6 +107,14 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   (move para Sem tema, nunca apaga achado); vínculo de um achado a dois temas
   com o mesmo código, sem duplicar; **Sem tema** visível mesmo vazio; contagens
   por tema e totais gerais distintos (um achado em dois temas conta uma vez);
+- possível repetição (Issue #19): no conjunto fictício, só FIC-01/FIC-05 e
+  FIC-02/FIC-07 são candidatos; FIC-03/FIC-08 (direções diferentes) e
+  FIC-04/FIC-06/FIC-09/FIC-10 não são marcados; a regra rejeita tema ou número
+  igual isolado e aceita texto parecido com números diferentes; o par que
+  compartilha dois temas aparece uma vez; confirmar/rejeitar preserva os dados e
+  “Achado repetido” só aparece após confirmar; o filtro por possível repetição
+  mostra os achados dos pares pendentes/confirmados e mantém resultado nulo como
+  nulo;
 - privacidade e operação offline: o app não usa rede, URLs externas,
   armazenamento, `innerHTML` nem `eval`; célula com `<script>` fica como texto;
   leitura de `.xlsx` executa sem `fetch`/rede.
@@ -103,7 +132,11 @@ mesmo quando há campos multilinha.
 - selecionar um arquivo `.xls` antigo e conferir que aparece mensagem simples
   orientando salvar como `.xlsx` ou `.csv`, sem iniciar a importação;
 - abrir a ficha de um achado e conferir a cadeia de rastreabilidade;
-- testar os filtros na tela "Visão geral";
+- testar os filtros na tela "Visão geral", inclusive o filtro por possível
+  repetição;
+- comparar FIC-01/FIC-05 e FIC-02/FIC-07 lado a lado, conferir as diferenças de
+  contexto e testar Confirmar/Rejeitar sem perder achados; conferir que
+  “Achado repetido” só aparece depois de confirmar;
 - na tela "Temas": criar um tema, renomear, excluir (confirmar que os achados
   vão para Sem tema) e verificar as contagens;
 - na ficha de um achado: marcar dois temas ao mesmo tempo e conferir que o
@@ -118,7 +151,7 @@ Registro do aceite manual fica na Issue do ticket correspondente.
 ```
 app/sintese.html          app em arquivo único (núcleo + leitor .xlsx offline + interface)
 dados/estudos-ficticios.* conjunto fictício de teste (Issue #5)
-testes/nucleo.test.js     suíte de testes automatizados (CSV e XLSX)
+testes/nucleo.test.js     suíte de testes automatizados (CSV, XLSX, temas e repetição)
 docs/                     pesquisas e documentação de agentes
 GLOSSARY.md               vocabulário do domínio
 ```
