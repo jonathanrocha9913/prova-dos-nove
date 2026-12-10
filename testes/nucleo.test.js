@@ -1,4 +1,4 @@
-// Testes do núcleo da sessão (Issues #14, #15 e #16): arquivo + ajustes -> estado visível.
+// Testes do núcleo da sessão (Issues #14, #15, #16, #17 e #18): arquivo + ajustes -> estado visível.
 // Rodar: node --test testes/
 'use strict';
 
@@ -477,11 +477,13 @@ test('o núcleo exporta só o que a interface e os testes usam', () => {
     'decodificarBytes', 'importarCsv', 'importarXlsx', 'importarArquivo',
     'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao',
     'criarTema', 'renomearTema', 'excluirTema', 'vincularAchado', 'desvincularAchado',
-    'temasDoAchado', 'avisosDoAchado', 'temasOrdenados', 'contagens'
+    'temasDoAchado', 'avisosDoAchado', 'temasOrdenados', 'contagens',
+    'editarAchado', 'matriz', 'exportarMatrizTexto'
   ].forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
   [
-    'COLUNAS_CONHECIDAS', 'detectarSeparador', 'analisarCsv', 'buscarTema',
-    'inflateRaw', 'abrirZip', 'analisarXml', 'lerPlanilhaXlsx', 'importarTabela'
+    'COLUNAS_CONHECIDAS', 'SITUACOES_TRECHO_VALIDAS', 'detectarSeparador', 'analisarCsv', 'buscarTema',
+    'inflateRaw', 'abrirZip', 'analisarXml', 'lerPlanilhaXlsx', 'importarTabela',
+    'limparCelulaTsv', 'textoTrechoParaTabela'
   ].forEach(nome => assert.equal(Nucleo[nome], undefined, nome + ' não é API pública'));
 });
 
@@ -1485,4 +1487,357 @@ test('seletor de arquivo em app/sintese.html permite selecionar .xls para aciona
   assert.ok(res.erro.mensagem.includes('.xlsx') && res.erro.mensagem.includes('.csv'),
     'mensagem educativa orienta a salvar como .xlsx ou .csv');
   assert.strictEqual(res.estado, sessaoAberta, 'sessão já aberta permanece intacta');
+});
+
+// --- 9. Matriz de síntese rastreável (Issue #18) ------------------------
+
+test('matriz organiza uma tabela por tema com Sem tema primeiro e exibe todos os campos esperados', () => {
+  const estado = importar(csvFicticio);
+  const m = Nucleo.matriz(estado);
+
+  assert.equal(m.totalAchados, 10, '10 achados distintos');
+  assert.equal(m.totalEstudos, 10, '10 estudos distintos');
+  assert.equal(m.totalVinculos, 10, '10 vínculos achado x tema inicialmente');
+
+  assert.equal(m.grupos[0].chave, 'sem-tema', 'Sem tema é o primeiro grupo da matriz');
+  assert.equal(m.grupos[0].nome, 'Sem tema');
+  assert.equal(m.grupos[0].contagemAchados, 1, 'FIC-10 aparece em Sem tema');
+  assert.equal(m.grupos[0].linhas[0].idEstudo, 'FIC-10');
+  assert.equal(m.grupos[0].linhas[0].semTema, true);
+
+  const nomesTemas = m.grupos.slice(1).map(g => g.nome);
+  const esperados = Nucleo.temasOrdenados(estado).map(t => t.nome);
+  assert.deepEqual(nomesTemas, esperados, 'tabelas por tema na mesma ordem alfabética pt-BR');
+
+  const pressao = m.grupos.find(g => g.nome === 'Controle pressórico');
+  assert.ok(pressao, 'tabela de Controle pressórico existe');
+  assert.equal(pressao.contagemAchados, 2, '2 linhas em Controle pressórico');
+  assert.equal(pressao.contagemEstudos, 2, '2 estudos distintos em Controle pressórico');
+
+  const a01 = pressao.linhas[0];
+  assert.equal(a01.codigo, 'A01');
+  assert.equal(a01.estudo, 'Quimera & Borduna (2018)');
+  assert.equal(a01.idEstudo, 'FIC-01');
+  assert.equal(a01.desfecho, 'Pressão arterial sistólica (mmHg) após 6 meses');
+  assert.match(a01.resultado, /Queda média de 6,4 mmHg/);
+  assert.equal(a01.direcao, 'a favor');
+  assert.match(a01.trecho, /a pressão arterial sistólica caiu/);
+  assert.equal(a01.situacaoTrecho, 'literal');
+  assert.equal(a01.semTrechoLiteral, false);
+  assert.equal(a01.resultadoNulo, false);
+  assert.equal(a01.linha, 2, 'linha da planilha preservada');
+  assert.equal(a01.localizacao, 'p. 6, Resultados, 2º parágrafo');
+  assert.match(a01.observacoes, /Financiamento público/);
+  assert.equal(a01.contexto.pais, 'Brasil');
+  assert.equal(a01.contexto.desenho, 'Ensaio clínico randomizado');
+  assert.equal(a01.contexto.amostra, '240');
+  assert.deepEqual(a01.avisos, [], 'A01 sem avisos');
+
+  // FIC-09 tem aviso de sem trecho literal (resumo/paráfrase).
+  const autogestao = m.grupos.find(g => g.nome === 'Autogestão e aceitação');
+  const a09 = autogestao.linhas[0];
+  assert.equal(a09.idEstudo, 'FIC-09');
+  assert.equal(a09.situacaoTrecho, 'resumo');
+  assert.equal(a09.semTrechoLiteral, true);
+  assert.ok(a09.avisos.includes('Sem trecho literal (resumo/paráfrase).'),
+    'aviso de sem trecho literal presente na matriz');
+
+  // Comparecimento a consultas mostra FIC-03 (a favor) e FIC-08 (neutro / resultado nulo)
+  // lado a lado com desfecho e direção visíveis, sem classificar contradição.
+  const comparecimento = m.grupos.find(g => g.nome === 'Comparecimento a consultas');
+  assert.equal(comparecimento.linhas.length, 2);
+  assert.equal(comparecimento.linhas[0].direcao, 'a favor');
+  assert.equal(comparecimento.linhas[1].direcao, 'neutro');
+  assert.equal(comparecimento.linhas[1].resultadoNulo, true);
+  assert.ok(comparecimento.linhas[1].avisos.some(av => av.includes('Resultado nulo')),
+    'resultado nulo sinalizado nos avisos da matriz');
+});
+
+test('matriz exibe achado em dois temas com o mesmo código sem inflar totais e conta estudos distintos', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.vincularAchado(estado, 'A01', 'adesao medicamentosa');
+  const m = Nucleo.matriz(estado);
+
+  assert.equal(m.totalAchados, 10, 'total de achados distintos não infla');
+  assert.equal(m.totalEstudos, 10, 'total de estudos distintos não infla');
+  assert.equal(m.totalVinculos, 11, '11 linhas de vínculo achado x tema');
+
+  const pressao = m.grupos.find(g => g.chave === 'controle pressorico');
+  const adesao = m.grupos.find(g => g.chave === 'adesao medicamentosa');
+  const l1 = pressao.linhas.find(l => l.codigo === 'A01');
+  const l2 = adesao.linhas.find(l => l.codigo === 'A01');
+  assert.ok(l1 && l2, 'A01 aparece nos dois temas');
+  assert.notEqual(l1.chaveLinha, l2.chaveLinha, 'cada vínculo achado x tema tem chave de linha única');
+  assert.equal(l1.emMultiplosTemas, true);
+  assert.deepEqual(l1.outrosTemas, ['Adesão medicamentosa']);
+  assert.deepEqual(l2.outrosTemas, ['Controle pressórico']);
+
+  // Um mesmo estudo com dois achados no mesmo tema gera 2 linhas e conta 1 estudo.
+  const doisDoMesmo = importar('id_estudo;autor_ano;resultado;tema\n' +
+    'E1;Silva (2020);Resultado um;Tema X\n' +
+    'E1;Silva (2020);Resultado dois;Tema X\n');
+  const mMesmo = Nucleo.matriz(doisDoMesmo);
+  const temaX = mMesmo.grupos.find(g => g.nome === 'Tema X');
+  assert.equal(temaX.contagemAchados, 2);
+  assert.equal(temaX.contagemEstudos, 1);
+});
+
+test('editarAchado reflete na matriz, na ficha e nos avisos sem perder código, linha ou vínculos', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.vincularAchado(estado, 'A01', 'adesao medicamentosa');
+  const trechoOriginal = estado.achados[0].trecho;
+  const localizacaoOriginal = estado.achados[0].localizacao;
+
+  estado = Nucleo.editarAchado(estado, 'A01', {
+    resultado: 'Queda média revisada de 6,4 mmHg no grupo com lembretes',
+    situacaoTrecho: 'resumo',
+    observacoes: 'Conferido na revisão em dupla.'
+  });
+
+  const m = Nucleo.matriz(estado);
+  const emPressao = m.grupos.find(g => g.chave === 'controle pressorico').linhas.find(l => l.codigo === 'A01');
+  const emAdesao = m.grupos.find(g => g.chave === 'adesao medicamentosa').linhas.find(l => l.codigo === 'A01');
+  [emPressao, emAdesao].forEach(linha => {
+    assert.equal(linha.codigo, 'A01', 'código preservado');
+    assert.equal(linha.linha, 2, 'linha da planilha preservada');
+    assert.equal(linha.estudo, 'Quimera & Borduna (2018)', 'estudo preservado');
+    assert.equal(linha.idEstudo, 'FIC-01', 'id_estudo preservado');
+    assert.equal(linha.localizacao, localizacaoOriginal, 'localização preservada');
+    assert.equal(linha.trecho, trechoOriginal, 'texto extraído do trecho preservado');
+    assert.equal(linha.resultado, 'Queda média revisada de 6,4 mmHg no grupo com lembretes');
+    assert.equal(linha.situacaoTrecho, 'resumo');
+    assert.equal(linha.semTrechoLiteral, true);
+    assert.equal(linha.observacoes, 'Conferido na revisão em dupla.');
+    assert.deepEqual(linha.temas, ['Controle pressórico', 'Adesão medicamentosa'], 'vínculos preservados');
+    assert.ok(linha.avisos.includes('Sem trecho literal (resumo/paráfrase).'),
+      'aviso derivado atualizado após edição da situação do trecho');
+  });
+
+  // Também reflete na Visão geral (ficha) e no filtro semTrechoLiteral.
+  const vistaFiltrada = Nucleo.visao(Nucleo.aplicarFiltros(estado, { semTrechoLiteral: true }));
+  assert.equal(vistaFiltrada.visiveis, 2, 'agora A01 e A09 aparecem no filtro sem trecho literal');
+  const fichaA01 = estado.achados.find(a => a.codigo === 'A01');
+  assert.equal(fichaA01.resultado, 'Queda média revisada de 6,4 mmHg no grupo com lembretes');
+  assert.equal(fichaA01.observacoes, 'Conferido na revisão em dupla.');
+
+  // Mudar FIC-09 (A09) de resumo para literal remove o aviso de sem trecho literal;
+  // mudar para ausente atualiza o aviso para trecho ausente.
+  estado = Nucleo.editarAchado(estado, 'A09', { situacaoTrecho: 'literal', observacoes: '' });
+  const a09Literal = Nucleo.matriz(estado).grupos.find(g => g.nome === 'Autogestão e aceitação').linhas[0];
+  assert.equal(a09Literal.semTrechoLiteral, false);
+  assert.equal(a09Literal.observacoes, '');
+  assert.ok(!a09Literal.avisos.some(av => av.includes('Sem trecho literal')),
+    'aviso de sem trecho literal some quando situação vira literal');
+
+  estado = Nucleo.editarAchado(estado, 'A09', { situacaoTrecho: 'ausente' });
+  const a09Ausente = Nucleo.matriz(estado).grupos.find(g => g.nome === 'Autogestão e aceitação').linhas[0];
+  assert.equal(a09Ausente.semTrechoLiteral, true);
+  assert.ok(a09Ausente.avisos.includes('Sem trecho literal (trecho ausente).'),
+    'aviso atualizado para trecho ausente');
+});
+
+test('editarAchado recusa resultado vazio ou situação inválida e ignora campos protegidos', () => {
+  let estado = importar(csvFicticio);
+  const antes = {
+    codigo: estado.achados[0].codigo,
+    linha: estado.achados[0].linha,
+    estudoChave: estado.achados[0].estudoChave,
+    resultado: estado.achados[0].resultado,
+    situacaoTrecho: estado.achados[0].situacaoTrecho,
+    observacoes: estado.achados[0].observacoes,
+    temaChaves: estado.achados[0].temaChaves.slice()
+  };
+
+  estado = Nucleo.editarAchado(estado, 'A01', { resultado: '   ', observacoes: 'não deve salvar' });
+  assert.equal(estado.achados[0].resultado, antes.resultado, 'resultado vazio recusado');
+  assert.equal(estado.achados[0].observacoes, antes.observacoes, 'edição inválida não aplica parcial');
+
+  estado = Nucleo.editarAchado(estado, 'A01', { situacaoTrecho: 'invalida', observacoes: 'não deve salvar' });
+  assert.equal(estado.achados[0].situacaoTrecho, antes.situacaoTrecho, 'situação inválida recusada');
+  assert.equal(estado.achados[0].observacoes, antes.observacoes);
+
+  estado = Nucleo.editarAchado(estado, 'A01', {
+    codigo: 'A99',
+    linha: 999,
+    estudoChave: 'forjado',
+    temaChaves: [],
+    resultado: 'Texto <script>alert(1)</script> mantido como texto'
+  });
+  assert.equal(estado.achados[0].codigo, antes.codigo, 'código nunca muda');
+  assert.equal(estado.achados[0].linha, antes.linha, 'linha nunca muda');
+  assert.equal(estado.achados[0].estudoChave, antes.estudoChave, 'estudo nunca muda');
+  assert.deepEqual(estado.achados[0].temaChaves, antes.temaChaves, 'vínculos de tema nunca mudam');
+  assert.equal(estado.achados[0].resultado, 'Texto <script>alert(1)</script> mantido como texto');
+});
+
+test('exportarMatrizTexto gera texto com tabulação colável com os mesmos achados e edições', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.vincularAchado(estado, 'A01', 'adesao medicamentosa');
+  estado = Nucleo.editarAchado(estado, 'A01', {
+    resultado: 'Linha 1\nLinha 2 com\ttabulação',
+    observacoes: 'Nota\tcom\nquebra'
+  });
+
+  const tsv = Nucleo.exportarMatrizTexto(estado);
+  const linhas = tsv.split('\n');
+  const m = Nucleo.matriz(estado);
+  assert.equal(linhas.length, 1 + m.totalVinculos, 'cabeçalho + uma linha por vínculo achado x tema');
+
+  const cab = linhas[0].split('\t');
+  assert.equal(cab.length, 12, '12 colunas tabuladas');
+  assert.equal(cab[0], 'Tema');
+  assert.equal(cab[1], 'Código');
+  assert.equal(cab[2], 'Estudo');
+  assert.equal(cab[4], 'Resultado relatado');
+  assert.equal(cab[5], 'Direção');
+  assert.equal(cab[6], 'Trecho-fonte');
+  assert.equal(cab[11], 'Avisos');
+
+  linhas.slice(1).forEach((l, i) => {
+    assert.equal(l.split('\t').length, 12, 'linha ' + (i + 1) + ' preserva exatamente 12 colunas');
+  });
+
+  const linhasA01 = linhas.slice(1).filter(l => l.split('\t')[1] === 'A01');
+  assert.equal(linhasA01.length, 2, 'A01 aparece nos dois temas vinculados com o mesmo código');
+  linhasA01.forEach(l => {
+    const cols = l.split('\t');
+    assert.equal(cols[4], 'Linha 1 Linha 2 com tabulação', 'quebras e tabs internos higienizados no TSV');
+    assert.equal(cols[10], 'Nota com quebra', 'observações editadas refletidas no TSV');
+  });
+  assert.ok(linhas.slice(1).some(l => l.startsWith('Sem tema\tA10\t')), 'Sem tema presente no texto copiado');
+});
+
+test('CSV e XLSX produzem exatamente a mesma matriz e o mesmo texto exportado', () => {
+  const matrizDados = csvParaMatriz(csvFicticio);
+  const xlsxBytes = criarXlsxDeLinhas(matrizDados);
+  const estadoCsv = Nucleo.importarCsv(csvFicticio);
+  const estadoXlsx = Nucleo.importarXlsx(xlsxBytes);
+  assert.deepEqual(Nucleo.matriz(estadoXlsx), Nucleo.matriz(estadoCsv),
+    'matriz gerada de .xlsx é idêntica à do .csv');
+  assert.equal(Nucleo.exportarMatrizTexto(estadoXlsx), Nucleo.exportarMatrizTexto(estadoCsv),
+    'TSV gerado de .xlsx é idêntico ao do .csv');
+});
+
+test('editarAchado recusa situacaoTrecho literal com trecho_fonte vazio, código inexistente e alteracoes nulo', () => {
+  let estado = importar(
+    'id_estudo;autor_ano;resultado;trecho_fonte;tema\n' +
+    'F1;Alves (2022);Resultado sem citação;;Tema Base\n' +
+    'F2;Bruno (2023);Resultado com espaços;   ;Tema Base\n'
+  );
+  assert.equal(estado.achados[0].trecho, '');
+  assert.equal(estado.achados[0].situacaoTrecho, 'ausente');
+  assert.equal(estado.achados[0].semTrechoLiteral, true);
+  assert.equal(estado.achados[1].trecho, '');
+  assert.equal(estado.achados[1].situacaoTrecho, 'ausente');
+
+  estado = Nucleo.editarAchado(estado, 'A01', {
+    situacaoTrecho: 'literal',
+    observacoes: 'não deve salvar'
+  });
+  assert.equal(estado.achados[0].situacaoTrecho, 'ausente', 'literal recusado quando trecho_fonte está vazio');
+  assert.equal(estado.achados[0].semTrechoLiteral, true, 'marca semTrechoLiteral preservada');
+  assert.equal(estado.achados[0].observacoes, '', 'recusa não aplica alteração parcial');
+  const linhaA01 = Nucleo.matriz(estado).grupos.find(g => g.nome === 'Tema Base').linhas[0];
+  assert.ok(linhaA01.avisos.includes('Sem trecho literal (trecho ausente).'),
+    'aviso de sem trecho literal mantido na matriz');
+
+  // Mesmo quando o objeto tiver apenas espaços no trecho, literal continua recusado.
+  estado.achados[1].trecho = '   ';
+  estado = Nucleo.editarAchado(estado, 'A02', { situacaoTrecho: 'literal', resultado: 'Não deve salvar' });
+  assert.equal(estado.achados[1].situacaoTrecho, 'ausente');
+  assert.equal(estado.achados[1].resultado, 'Resultado com espaços');
+
+  // Código inexistente e alteracoes nulo preservam o estado sem erro.
+  const antesA01 = estado.achados[0].resultado;
+  const retInexistente = Nucleo.editarAchado(estado, 'A99', { resultado: 'Outro', observacoes: 'Nota' });
+  assert.equal(retInexistente, estado);
+  assert.equal(estado.achados[0].resultado, antesA01);
+
+  const retAltNulo = Nucleo.editarAchado(estado, 'A01', null);
+  assert.equal(retAltNulo, estado);
+  assert.equal(estado.achados[0].resultado, antesA01);
+
+  assert.equal(Nucleo.editarAchado(null, 'A01', { resultado: 'X' }), null);
+});
+
+test('matriz trata Sem tema vazio e reflete renomearTema e excluirTema', () => {
+  let estado = importar(
+    'id_estudo;autor_ano;resultado;tema\n' +
+    'E1;Silva (2021);Achado um;Tema Alfa\n' +
+    'E2;Souza (2022);Achado dois;Tema Beta\n'
+  );
+
+  // Quando todos os achados têm tema, Sem tema continua primeiro com 0 achados.
+  let m = Nucleo.matriz(estado);
+  assert.equal(m.grupos[0].chave, 'sem-tema');
+  assert.equal(m.grupos[0].nome, 'Sem tema');
+  assert.equal(m.grupos[0].contagemAchados, 0);
+  assert.equal(m.grupos[0].contagemEstudos, 0);
+  assert.deepEqual(m.grupos[0].linhas, []);
+
+  // Vincula A01 também ao Tema Beta e renomeia Tema Beta -> Tema Zeta.
+  estado = Nucleo.vincularAchado(estado, 'A01', 'tema beta');
+  estado = Nucleo.renomearTema(estado, 'tema beta', 'Tema Zeta');
+  m = Nucleo.matriz(estado);
+  assert.deepEqual(m.grupos.map(g => g.nome), ['Sem tema', 'Tema Alfa', 'Tema Zeta']);
+  const a01Alfa = m.grupos.find(g => g.nome === 'Tema Alfa').linhas.find(l => l.codigo === 'A01');
+  assert.deepEqual(a01Alfa.outrosTemas, ['Tema Zeta'], 'outrosTemas reflete renomeação');
+  assert.deepEqual(a01Alfa.temas, ['Tema Alfa', 'Tema Zeta']);
+
+  // Exclui Tema Zeta: tabela some, A02 vai para Sem tema e A01 permanece em Tema Alfa.
+  estado = Nucleo.excluirTema(estado, 'tema zeta');
+  m = Nucleo.matriz(estado);
+  assert.deepEqual(m.grupos.map(g => g.nome), ['Sem tema', 'Tema Alfa']);
+  assert.equal(m.totalAchados, 2, 'nenhum achado perdido ao excluir tema');
+  assert.equal(m.totalEstudos, 2);
+  assert.equal(m.totalVinculos, 2);
+  assert.equal(m.grupos[0].contagemAchados, 1);
+  assert.equal(m.grupos[0].linhas[0].codigo, 'A02');
+  assert.equal(m.grupos[0].linhas[0].semTema, true);
+  const a01Restante = m.grupos[1].linhas.find(l => l.codigo === 'A01');
+  assert.equal(a01Restante.emMultiplosTemas, false);
+  assert.deepEqual(a01Restante.outrosTemas, []);
+});
+
+test('matriz(null) e exportarMatrizTexto(null) retornam saída vazia segura', () => {
+  assert.deepEqual(Nucleo.matriz(null), {
+    grupos: [],
+    totalAchados: 0,
+    totalEstudos: 0,
+    totalVinculos: 0
+  });
+  assert.deepEqual(Nucleo.matriz(undefined), {
+    grupos: [],
+    totalAchados: 0,
+    totalEstudos: 0,
+    totalVinculos: 0
+  });
+  const tsvNulo = Nucleo.exportarMatrizTexto(null);
+  const linhas = tsvNulo.split('\n');
+  assert.equal(linhas.length, 1, 'apenas o cabeçalho quando estado é nulo');
+  const cols = linhas[0].split('\t');
+  assert.equal(cols.length, 12);
+  assert.equal(cols[0], 'Tema');
+  assert.equal(cols[11], 'Avisos');
+});
+
+test('interface da Matriz de síntese suporta expansão por teclado, rolagem horizontal e script válido', () => {
+  assert.match(html, /<section[^>]*id="tela-matriz"[\s\S]*?<div id="conteudo-matriz"><\/div>/i,
+    'tela-matriz usa contêiner dinâmico #conteudo-matriz');
+  assert.ok(!html.includes('será implementada na fatia\r\n      “05') && !html.includes('05 — Matriz de síntese rastreável'),
+    'placeholder antigo da tela 4 foi substituído');
+  assert.match(html, /\.tabela-rolavel\s*\{[^}]*overflow-x:\s*auto/i,
+    'tabela da matriz tem rolagem horizontal para tela estreita');
+  assert.match(html, /\.detalhe-matriz\s*\{[^}]*position:\s*sticky[^}]*max-width:/i,
+    'painel expandido acompanha largura visível em telas estreitas');
+  assert.match(html, /opt\.disabled\s*=\s*true/,
+    'formulário desabilita opção literal quando trecho_fonte está vazio');
+  assert.match(html, /aria-expanded/, 'controle de expansão expõe aria-expanded');
+  assert.match(html, /aria-controls/, 'controle de expansão liga botão e linha detalhada via aria-controls');
+
+  const uiInicio = html.indexOf('/* UI_INICIO */');
+  const uiFim = html.indexOf('/* UI_FIM */');
+  assert.ok(uiInicio !== -1 && uiFim !== -1, 'marcadores da UI encontrados');
+  assert.doesNotThrow(() => new Function(html.slice(uiInicio, uiFim)),
+    'script da interface compila sem erro de sintaxe');
 });
