@@ -7,9 +7,10 @@ Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de sof
 Aplicativo local de apoio à síntese de uma revisão sistemática: lê a planilha de
 extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
 origem de cada um (estudo, linha e trecho), agrupa os achados por tema (criar,
-renomear, excluir e vincular sem perder achados), sinaliza possíveis repetições
-entre estudos para confirmação humana e prepara o terreno para a matriz e o
-prompt de verificação.
+renomear, excluir e vincular sem perder achados), monta a **Matriz de síntese**
+rastreável por tema (com expansão por mouse e teclado, edição preservando código
+e vínculos e cópia em texto/tabulação), sinaliza possíveis repetições entre
+estudos para confirmação humana e prepara o terreno para o prompt de verificação.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
 
 ### Como abrir o app
@@ -115,6 +116,13 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   “Achado repetido” só aparece após confirmar; o filtro por possível repetição
   mostra os achados dos pares pendentes/confirmados e mantém resultado nulo como
   nulo;
+- matriz de síntese rastreável (Issue #18): tabela por tema com **Sem tema**
+  primeiro, uma linha por vínculo achado × tema, código, estudo, desfecho,
+  resultado, direção, trecho-fonte e avisos; expansão com cadeia completa de
+  rastreabilidade e contexto do estudo; edição de resultado, situação do trecho
+  e observações refletindo na matriz, na ficha e nos avisos sem perder código,
+  linha ou vínculos; cópia em texto com tabulação (TSV) com os mesmos achados;
+  rolagem horizontal e controles acessíveis por teclado;
 - privacidade e operação offline: o app não usa rede, URLs externas,
   armazenamento, `innerHTML` nem `eval`; célula com `<script>` fica como texto;
   leitura de `.xlsx` executa sem `fetch`/rede.
@@ -141,6 +149,12 @@ mesmo quando há campos multilinha.
   vão para Sem tema) e verificar as contagens;
 - na ficha de um achado: marcar dois temas ao mesmo tempo e conferir que o
   código não muda e o achado não duplica;
+- na tela "Matriz de síntese": expandir uma linha por clique e por teclado
+  (`Tab` + `Enter`/`Espaço`), conferir a cadeia completa de rastreabilidade e o
+  contexto do estudo, editar resultado, situação do trecho e observações (e
+  conferir que reflete na ficha sem perder código nem vínculos), copiar a matriz
+  e colar no Word ou em uma planilha, e testar a rolagem horizontal em tela
+  estreita (390 px);
 - testar em tela estreita (390 px) e navegação por teclado;
 - colar o prompt gerado (fatia 07) no ChatGPT/Claude e conferir as checagens.
 
@@ -151,7 +165,7 @@ Registro do aceite manual fica na Issue do ticket correspondente.
 ```
 app/sintese.html          app em arquivo único (núcleo + leitor .xlsx offline + interface)
 dados/estudos-ficticios.* conjunto fictício de teste (Issue #5)
-testes/nucleo.test.js     suíte de testes automatizados (CSV, XLSX, temas e repetição)
+testes/nucleo.test.js     suíte de testes automatizados (CSV, XLSX, temas, matriz e repetição)
 docs/                     pesquisas e documentação de agentes
 GLOSSARY.md               vocabulário do domínio
 ```

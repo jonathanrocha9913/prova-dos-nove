@@ -157,10 +157,84 @@
     font-size: .92rem; margin: .2rem .6rem .2rem 0;
   }
   .vinculos p.dica { margin: .4rem 0 0 0; }
+  .barra-matriz {
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+    gap: .6rem;
+  }
+  .acoes-matriz { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .acoes-matriz .fechar { margin-top: 0; }
+  .caixa-tsv { margin-top: .75rem; }
+  .caixa-tsv textarea {
+    width: 100%; min-height: 9rem; font: .86rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+    padding: .55rem; border: 1px solid var(--linha); border-radius: 6px; background: var(--fundo);
+    color: var(--texto); resize: vertical;
+  }
+  .tabela-rolavel {
+    overflow-x: auto; border: 1px solid var(--linha); border-radius: 8px; background: var(--painel);
+    container-type: inline-size;
+  }
+  table.matriz { width: 100%; min-width: 56rem; border-collapse: collapse; font-size: .92rem; }
+  table.matriz th, table.matriz td {
+    text-align: left; vertical-align: top; padding: .55rem .65rem; border-bottom: 1px solid var(--linha);
+  }
+  table.matriz thead th {
+    background: var(--destaque-claro); color: var(--texto); font-weight: 700;
+    font-size: .86rem; white-space: nowrap;
+  }
+  table.matriz tbody tr.linha-resumo:hover { background: #f9fbfd; }
+  table.matriz tbody tr.linha-resumo[data-aberta="true"] { background: #f2f7fc; }
+  table.matriz tbody tr:last-child td { border-bottom: none; }
+  button.btn-codigo {
+    font: inherit; font-weight: 700; color: var(--destaque); background: var(--destaque-claro);
+    border: 1px solid #c4d7ea; border-radius: 6px; padding: .25rem .55rem; cursor: pointer;
+    white-space: nowrap;
+  }
+  button.btn-codigo:hover { border-color: var(--destaque); background: #dce9f5; }
+  button.btn-codigo[aria-expanded="true"] {
+    background: var(--destaque); color: #fff; border-color: var(--destaque);
+  }
+  .cel-estudo-id { display: block; color: var(--suave); font-size: .82rem; margin-top: .15rem; }
+  .cel-desfecho { color: var(--suave); font-size: .84rem; margin-bottom: .2rem; }
+  .cel-outros-temas { display: block; color: var(--destaque); font-size: .78rem; margin-top: .3rem; }
+  .cel-aviso-curto { display: block; color: var(--erro); font-size: .78rem; margin-top: .2rem; font-weight: 600; }
+  .cel-trecho-resumo { color: var(--suave); font-style: italic; font-size: .86rem; margin-top: .25rem; }
+  .cel-avisos { display: flex; flex-direction: column; gap: .25rem; }
+  .cel-avisos .item-aviso { font-size: .82rem; color: var(--alerta); }
+  tr.linha-detalhe td {
+    background: #fafbfd; padding: .85rem 1rem; border-bottom: 2px solid var(--destaque);
+  }
+  .detalhe-matriz {
+    position: sticky; left: 1rem; width: 100%;
+    max-width: calc(100vw - 4.5rem); max-width: calc(100cqi - 2rem);
+    overflow-wrap: break-word;
+  }
+  .detalhe-matriz h4 { margin: 0 0 .5rem 0; font-size: 1rem; }
+  .detalhe-matriz dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .8rem; margin: .5rem 0; }
+  .detalhe-matriz dt { font-weight: 600; font-size: .88rem; color: var(--suave); }
+  .detalhe-matriz dd { margin: 0; font-size: .92rem; overflow-wrap: break-word; }
+  .acoes-detalhe { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
+  .acoes-detalhe .fechar { margin-top: 0; }
+  .form-edicao {
+    border: 1px solid var(--linha); border-radius: 6px; background: var(--painel);
+    padding: .75rem .9rem; margin-top: .7rem; width: 100%; max-width: 100%;
+  }
+  .form-edicao h4 { margin: 0 0 .35rem 0; font-size: .96rem; }
+  .form-edicao textarea, .form-edicao select {
+    font: inherit; width: 100%; max-width: 100%; padding: .4rem .55rem;
+    border: 1px solid var(--linha); border-radius: 6px; background: #fff; color: var(--texto);
+  }
+  .form-edicao textarea { min-height: 4.5rem; resize: vertical; }
+  .erro-inline { color: var(--erro); font-size: .9rem; margin: .35rem 0; font-weight: 600; }
   :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
   @media (max-width: 480px) {
-    .ficha dl { grid-template-columns: 1fr; }
-    .ficha dt { margin-top: .4rem; }
+    .ficha dl, .detalhe-matriz dl { grid-template-columns: minmax(0, 1fr); }
+    .ficha dt, .detalhe-matriz dt { margin-top: .4rem; }
+    tr.linha-detalhe td { padding: .65rem; }
+    .detalhe-matriz {
+      left: .65rem;
+      max-width: calc(100vw - 3.6rem);
+      max-width: calc(100cqi - 1.3rem);
+    }
     nav.telas button { font-size: .88rem; padding: .4rem .6rem; }
   }
 </style>
@@ -227,11 +301,7 @@
 
   <section class="tela" id="tela-matriz" aria-labelledby="tit-matriz" hidden>
     <h2 tabindex="-1" id="tit-matriz">Matriz de síntese</h2>
-    <div class="vazio">
-      <b>Tela ainda vazia.</b><br>
-      A tabela por tema com trecho-fonte e possíveis repetições lado a lado será implementada na fatia
-      “05 — Matriz de síntese rastreável”.
-    </div>
+    <div id="conteudo-matriz"></div>
   </section>
 
   <section class="tela" id="tela-prompt" aria-labelledby="tit-prompt" hidden>
@@ -255,6 +325,7 @@ var Nucleo = (function () {
     'ic95', 'valor_p', 'trecho_fonte', 'localizacao_fonte', 'observacoes'];
   var COLUNAS_OBRIGATORIAS = ['autor_ano', 'resultado'];
   var DIRECOES_VALIDAS = ['a favor', 'contra', 'neutro', 'nao se aplica'];
+  var SITUACOES_TRECHO_VALIDAS = ['literal', 'resumo', 'ausente'];
   var LIMITE_ENTRADA_XLSX = 64 * 1024 * 1024;
 
   function semAcento(texto) {
@@ -1418,7 +1489,6 @@ var Nucleo = (function () {
       }
       if (achado.semTrechoLiteral) {
         var situacaoTxt = situacaoTrecho === 'ausente' ? 'trecho ausente' : 'resumo/paráfrase';
-        achado.avisos.push('Sem trecho literal (' + situacaoTxt + ').');
         registrarAviso(linha, 'trecho_fonte',
           'Linha ' + linha + ' (' + (idEstudo || 'sem id') + ', ' + codigo + '): sem trecho literal (' + situacaoTxt + ').');
       }
@@ -1780,11 +1850,16 @@ var Nucleo = (function () {
     });
   }
 
-  // Avisos exibidos de um achado: os registrados na importação mais o aviso
-  // de "Sem tema", derivado do estado atual (some ao vincular, volta ao
-  // desvincular) — nunca fica obsoleto.
+  // Avisos exibidos de um achado: derivados do estado atual (sem trecho literal
+  // e Sem tema) somados aos avisos registrados na importação — nunca ficam obsoletos.
   function avisosDoAchado(achado) {
-    var lista = achado.avisos.slice();
+    var lista = [];
+    if (achado.semTrechoLiteral) {
+      lista.push('Sem trecho literal (' + descreverSituacao(achado.situacaoTrecho) + ').');
+    }
+    for (var i = 0; i < achado.avisos.length; i++) {
+      lista.push(achado.avisos[i]);
+    }
     if (achado.temaChaves.length === 0) {
       lista.push('Tema vazio: achado em Sem tema.');
     }
@@ -2082,6 +2157,193 @@ var Nucleo = (function () {
       'igual, isoladamente, não marca repetição. A decisão é sempre humana.';
   }
 
+  // Edita resultado, situação do trecho e observações de um achado,
+  // preservando sempre o código, o estudo, a linha e os vínculos de tema.
+  function editarAchado(estado, codigo, alteracoes) {
+    if (!estado || !estado.achados || !alteracoes || typeof alteracoes !== 'object') {
+      return estado;
+    }
+    var achado = achadoPorCodigo(estado.achados, codigo);
+    if (!achado) { return estado; }
+
+    var temResultado = Object.prototype.hasOwnProperty.call(alteracoes, 'resultado');
+    var temSituacao = Object.prototype.hasOwnProperty.call(alteracoes, 'situacaoTrecho');
+    var temObservacoes = Object.prototype.hasOwnProperty.call(alteracoes, 'observacoes');
+
+    var novoResultado = achado.resultado;
+    if (temResultado) {
+      var resTexto = String(alteracoes.resultado == null ? '' : alteracoes.resultado).trim();
+      if (resTexto === '') { return estado; }
+      novoResultado = resTexto;
+    }
+
+    var novaSituacao = achado.situacaoTrecho;
+    if (temSituacao) {
+      var sit = String(alteracoes.situacaoTrecho == null ? '' : alteracoes.situacaoTrecho).trim();
+      if (SITUACOES_TRECHO_VALIDAS.indexOf(sit) === -1) { return estado; }
+      if (sit === 'literal' && String(achado.trecho == null ? '' : achado.trecho).trim() === '') {
+        return estado;
+      }
+      novaSituacao = sit;
+    }
+
+    var novasObservacoes = achado.observacoes;
+    if (temObservacoes) {
+      novasObservacoes = String(alteracoes.observacoes == null ? '' : alteracoes.observacoes).trim();
+    }
+
+    achado.resultado = novoResultado;
+    achado.situacaoTrecho = novaSituacao;
+    achado.semTrechoLiteral = novaSituacao !== 'literal';
+    achado.observacoes = novasObservacoes;
+    return estado;
+  }
+
+  // Matriz de síntese: uma tabela por tema (Sem tema primeiro, demais em ordem
+  // alfabética pt-BR), com uma linha por vínculo achado x tema e toda a cadeia
+  // de rastreabilidade disponível para expansão.
+  function matriz(estado) {
+    if (!estado || !estado.achados) {
+      return { grupos: [], totalAchados: 0, totalEstudos: 0, totalVinculos: 0 };
+    }
+
+    function montarLinha(chaveGrupo, nomeGrupo, a) {
+      var estudo = obterEstudo(estado, a.estudoChave);
+      var nomesTemas = temasDoAchado(estado, a);
+      var outrosTemas = chaveGrupo === 'sem-tema'
+        ? []
+        : nomesTemas.filter(function (n) { return n !== nomeGrupo; });
+      var contexto = estudo && estudo.contexto ? {
+        pais: estudo.contexto.pais,
+        desenho: estudo.contexto.desenho,
+        populacao: estudo.contexto.populacao,
+        amostra: estudo.contexto.amostra,
+        intervencao: estudo.contexto.intervencao,
+        comparador: estudo.contexto.comparador
+      } : {
+        pais: '', desenho: '', populacao: '', amostra: '', intervencao: '', comparador: ''
+      };
+
+      return {
+        chaveLinha: chaveGrupo + '::' + a.codigo,
+        temaChave: chaveGrupo,
+        temaNome: nomeGrupo,
+        codigo: a.codigo,
+        linha: a.linha,
+        estudoChave: a.estudoChave,
+        estudo: a.autorAno,
+        idEstudo: a.idEstudo,
+        desfecho: a.desfecho,
+        resultado: a.resultado,
+        direcao: a.direcao,
+        direcaoInformada: a.direcaoInformada,
+        resultadoNulo: a.resultadoNulo,
+        medida: a.medida,
+        ic95: a.ic95,
+        valorP: a.valorP,
+        trecho: a.trecho,
+        situacaoTrecho: a.situacaoTrecho,
+        semTrechoLiteral: a.semTrechoLiteral,
+        localizacao: a.localizacao,
+        observacoes: a.observacoes,
+        temas: nomesTemas,
+        emMultiplosTemas: a.temaChaves.length > 1,
+        outrosTemas: outrosTemas,
+        semTema: a.temaChaves.length === 0,
+        avisos: avisosDoAchado(a),
+        contexto: contexto
+      };
+    }
+
+    function montarGrupoMatriz(chave, nome, teste) {
+      var doGrupo = estado.achados.filter(teste);
+      var estudosDistintos = {};
+      var linhasGrupo = doGrupo.map(function (a) {
+        estudosDistintos[a.estudoChave] = true;
+        return montarLinha(chave, nome, a);
+      });
+      return {
+        chave: chave,
+        nome: nome,
+        linhas: linhasGrupo,
+        contagemAchados: linhasGrupo.length,
+        contagemEstudos: Object.keys(estudosDistintos).length
+      };
+    }
+
+    var grupos = [
+      montarGrupoMatriz('sem-tema', 'Sem tema', function (a) { return a.temaChaves.length === 0; })
+    ];
+    temasOrdenados(estado).forEach(function (tema) {
+      grupos.push(montarGrupoMatriz(tema.chave, tema.nome, function (a) {
+        return a.temaChaves.indexOf(tema.chave) !== -1;
+      }));
+    });
+
+    var totalVinculos = 0;
+    for (var i = 0; i < grupos.length; i++) {
+      totalVinculos += grupos[i].contagemAchados;
+    }
+
+    return {
+      grupos: grupos,
+      totalAchados: estado.achados.length,
+      totalEstudos: estado.estudos.length,
+      totalVinculos: totalVinculos
+    };
+  }
+
+  function limparCelulaTsv(valor) {
+    return String(valor == null ? '' : valor)
+      .replace(/\r\n|\r|\n/g, ' ')
+      .replace(/\t/g, ' ')
+      .trim();
+  }
+
+  function textoTrechoParaTabela(linha) {
+    if (linha.situacaoTrecho === 'literal') {
+      return linha.trecho || '(sem texto registrado)';
+    }
+    if (linha.situacaoTrecho === 'resumo') {
+      return linha.trecho
+        ? linha.trecho + ' [sem trecho literal: resumo/paráfrase]'
+        : 'Sem trecho literal (resumo/paráfrase)';
+    }
+    return 'Sem trecho literal (trecho ausente)';
+  }
+
+  // Exporta a matriz em texto separado por tabulação (TSV), colável no Word ou em planilhas.
+  function exportarMatrizTexto(estado) {
+    var dados = matriz(estado);
+    var cabecalho = [
+      'Tema', 'Código', 'Estudo', 'Desfecho', 'Resultado relatado', 'Direção',
+      'Trecho-fonte', 'Situação do trecho', 'Linha da planilha',
+      'Localização no artigo', 'Observações', 'Avisos'
+    ];
+    var linhasTexto = [cabecalho.join('\t')];
+    dados.grupos.forEach(function (grupo) {
+      grupo.linhas.forEach(function (linha) {
+        var estudoTxt = linha.estudo + (linha.idEstudo ? ' (' + linha.idEstudo + ')' : '');
+        var cols = [
+          grupo.nome,
+          linha.codigo,
+          estudoTxt,
+          linha.desfecho || 'não informado',
+          linha.resultado,
+          linha.direcao,
+          textoTrechoParaTabela(linha),
+          descreverSituacao(linha.situacaoTrecho),
+          String(linha.linha),
+          linha.localizacao || 'não informado',
+          linha.observacoes || '',
+          linha.avisos.join(' | ')
+        ];
+        linhasTexto.push(cols.map(limparCelulaTsv).join('\t'));
+      });
+    });
+    return linhasTexto.join('\n');
+  }
+
   return {
     decodificarBytes: decodificarBytes,
     importarCsv: importarCsv,
@@ -2106,7 +2368,10 @@ var Nucleo = (function () {
     statusRepeticaoAchado: statusRepeticaoAchado,
     rotuloRepeticao: rotuloRepeticao,
     rotulosRepeticao: rotulosRepeticao,
-    textoRegraRepeticao: textoRegraRepeticao
+    textoRegraRepeticao: textoRegraRepeticao,
+    editarAchado: editarAchado,
+    matriz: matriz,
+    exportarMatrizTexto: exportarMatrizTexto
   };
 })();
 if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; }
@@ -2119,6 +2384,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
 
   var estado = null;
   var achadoAberto = null;
+  var editandoFicha = false;
+  var avisoFicha = '';
+  var linhasMatrizAbertas = Object.create(null);
+  var editandoMatriz = null;
+  var avisoMatriz = '';
+  var mostrarTextoMatriz = false;
 
   var botoesTela = Array.prototype.slice.call(document.querySelectorAll('nav.telas button'));
   var secoes = {
@@ -2138,6 +2409,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     var titulo = secoes[nome].querySelector('h2');
     if (titulo) { titulo.focus(); }
     if (nome === 'temas') { renderTemas(); }
+    if (nome === 'matriz') { renderMatriz(); }
   }
   botoesTela.forEach(function (b) {
     b.addEventListener('click', function () { mostrarTela(b.getAttribute('data-tela')); });
@@ -2293,6 +2565,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       }
       renderTemas();
       renderVisao();
+      renderMatriz();
       var novoCampo = document.getElementById('novo-tema');
       if (novoCampo) { novoCampo.focus(); }
     });
@@ -2367,6 +2640,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
           editandoTema = null;
           renderTemas();
           renderVisao();
+          renderMatriz();
           focarAcao(tema.chave, 'renomear');
         }
         inputNome.addEventListener('keydown', function (ev) {
@@ -2404,6 +2678,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
           excluindoTema = null;
           renderTemas();
           renderVisao();
+          renderMatriz();
         });
         var bNao = el('button', 'mini', 'Cancelar');
         bNao.type = 'button';
@@ -2492,6 +2767,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
         ajuste[par[0]] = input.checked;
         estado = Nucleo.aplicarFiltros(estado, ajuste);
         achadoAberto = null;
+        editandoFicha = false;
+        avisoFicha = '';
         renderVisao();
         // O re-render substitui os checkboxes: devolve o foco ao mesmo filtro.
         var mesmo = document.getElementById(id);
@@ -2727,6 +3004,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
 
     b.addEventListener('click', function () {
       achadoAberto = achadoAberto && achadoAberto.codigo === a.codigo ? null : a;
+      editandoFicha = false;
+      avisoFicha = '';
       renderVisao();
       if (achadoAberto) {
         var fichaEl = document.querySelector('.ficha');
@@ -2734,6 +3013,521 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       }
     });
     return b;
+  }
+
+  function textoPassoTrecho(situacao, trecho) {
+    if (situacao === 'literal') {
+      return trecho && trecho.trim() !== '' ? trecho : '(sem texto registrado na planilha)';
+    }
+    var base = 'aviso “sem trecho literal” (' + Nucleo.descreverSituacao(situacao) + ')';
+    if (situacao === 'resumo' && trecho && trecho.trim() !== '') {
+      return base + ' — ' + trecho;
+    }
+    return base;
+  }
+
+  function obterAchadoPorCodigo(codigo) {
+    if (!estado || !estado.achados) { return null; }
+    for (var i = 0; i < estado.achados.length; i++) {
+      if (estado.achados[i].codigo === codigo) { return estado.achados[i]; }
+    }
+    return null;
+  }
+
+  // Formulário inline compartilhado (Matriz e Ficha) para editar resultado,
+  // situação do trecho e observações preservando código e vínculos.
+  function criarFormularioEdicao(achado, opcoes) {
+    var form = el('div', 'form-edicao');
+    form.appendChild(el('h4', null, 'Editar achado [' + achado.codigo + ']'));
+    form.appendChild(el('p', 'dica',
+      'Código [' + achado.codigo + '], estudo, linha da planilha e vínculos de tema são preservados.'));
+
+    var idRes = 'ed-res-' + opcoes.idPrefixo;
+    var idSit = 'ed-sit-' + opcoes.idPrefixo;
+    var idObs = 'ed-obs-' + opcoes.idPrefixo;
+
+    var cRes = el('div', 'campo');
+    var lRes = el('label', null, 'Resultado relatado');
+    lRes.setAttribute('for', idRes);
+    var tRes = document.createElement('textarea');
+    tRes.id = idRes;
+    tRes.value = achado.resultado;
+    cRes.appendChild(lRes);
+    cRes.appendChild(tRes);
+    form.appendChild(cRes);
+
+    var cSit = el('div', 'campo');
+    var lSit = el('label', null, 'Situação do trecho-fonte');
+    lSit.setAttribute('for', idSit);
+    var temTextoTrecho = String(achado.trecho == null ? '' : achado.trecho).trim() !== '';
+    var sSit = document.createElement('select');
+    sSit.id = idSit;
+    [
+      ['literal', 'Literal (citação direta do artigo)'],
+      ['resumo', 'Resumo/paráfrase (sem trecho literal)'],
+      ['ausente', 'Ausente (sem trecho literal)']
+    ].forEach(function (par) {
+      var opt = document.createElement('option');
+      opt.value = par[0];
+      opt.textContent = par[1];
+      if (par[0] === 'literal' && !temTextoTrecho) {
+        opt.disabled = true;
+      }
+      sSit.appendChild(opt);
+    });
+    sSit.value = achado.situacaoTrecho;
+    cSit.appendChild(lSit);
+    cSit.appendChild(sSit);
+    if (!temTextoTrecho) {
+      cSit.appendChild(el('p', 'dica',
+        'Só é possível marcar como literal quando há texto vindo da planilha no campo trecho_fonte.'));
+    }
+    form.appendChild(cSit);
+
+    var cObs = el('div', 'campo');
+    var lObs = el('label', null, 'Observações');
+    lObs.setAttribute('for', idObs);
+    var tObs = document.createElement('textarea');
+    tObs.id = idObs;
+    tObs.value = achado.observacoes;
+    cObs.appendChild(lObs);
+    cObs.appendChild(tObs);
+    form.appendChild(cObs);
+
+    var erroEl = el('p', 'erro-inline');
+    erroEl.setAttribute('role', 'alert');
+    erroEl.hidden = true;
+    form.appendChild(erroEl);
+
+    function cancelar() {
+      opcoes.aoCancelar();
+    }
+    function salvar() {
+      if (tRes.value.trim() === '') {
+        erroEl.textContent = 'O resultado relatado não pode ficar vazio.';
+        erroEl.hidden = false;
+        tRes.focus();
+        return;
+      }
+      if (sSit.value === 'literal' && !temTextoTrecho) {
+        erroEl.textContent = 'Só é possível marcar como literal quando há texto vindo da planilha no campo trecho_fonte.';
+        erroEl.hidden = false;
+        sSit.focus();
+        return;
+      }
+      estado = Nucleo.editarAchado(estado, achado.codigo, {
+        resultado: tRes.value,
+        situacaoTrecho: sSit.value,
+        observacoes: tObs.value
+      });
+      opcoes.aoSalvar();
+    }
+
+    form.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        cancelar();
+      }
+    });
+
+    var acoes = el('div', 'acoes-detalhe');
+    var bSalvar = el('button', 'fechar', 'Salvar alterações');
+    bSalvar.type = 'button';
+    bSalvar.addEventListener('click', salvar);
+    var bCancelar = el('button', 'fechar', 'Cancelar');
+    bCancelar.type = 'button';
+    bCancelar.addEventListener('click', cancelar);
+    acoes.appendChild(bSalvar);
+    acoes.appendChild(bCancelar);
+    form.appendChild(acoes);
+    return form;
+  }
+
+  function copiarTextoNaoBloqueante(texto, aoFinalizar) {
+    function tentarFallback() {
+      var area = document.createElement('textarea');
+      area.value = texto;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      var ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
+      document.body.removeChild(area);
+      aoFinalizar(ok);
+    }
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        navigator.clipboard.writeText(texto).then(
+          function () { aoFinalizar(true); },
+          function () { tentarFallback(); }
+        );
+        return;
+      } catch (e) {
+        // segue para o fallback
+      }
+    }
+    tentarFallback();
+  }
+
+  function focarControleMatriz(chaveLinha, tipo) {
+    var seletor = tipo === 'editar'
+      ? 'button[data-acao-matriz="editar"]'
+      : 'button.btn-codigo';
+    var lista = document.querySelectorAll(seletor);
+    for (var i = 0; i < lista.length; i++) {
+      if (lista[i].getAttribute('data-chave-linha') === chaveLinha) {
+        lista[i].focus();
+        return;
+      }
+    }
+  }
+
+  function renderMatriz() {
+    var caixa = document.getElementById('conteudo-matriz');
+    if (!caixa) { return; }
+    caixa.textContent = '';
+    if (!estado) {
+      var vazio = el('div', 'vazio');
+      vazio.appendChild(el('b', null, 'Nenhuma planilha importada.'));
+      vazio.appendChild(document.createElement('br'));
+      vazio.appendChild(document.createTextNode(
+        'Volte para a tela “1. Importar planilha” e escolha um arquivo .csv ou .xlsx.'));
+      caixa.appendChild(vazio);
+      return;
+    }
+
+    var dados = Nucleo.matriz(estado);
+
+    var painelTopo = el('div', 'painel');
+    var barra = el('div', 'barra-matriz');
+    var info = el('div');
+    var resumoTxt = dados.totalAchados + ' achado(s) distintos · ' +
+      dados.totalEstudos + ' estudo(s) distintos' +
+      (dados.totalVinculos > dados.totalAchados
+        ? ' · ' + dados.totalVinculos + ' linha(s) na matriz (há achados em mais de um tema, com o mesmo código)'
+        : '') + '.';
+    info.appendChild(el('p', 'dica', resumoTxt));
+    info.appendChild(el('p', 'dica',
+      'A matriz não classifica contradições automaticamente: desfecho e direção ficam visíveis para conferência humana.'));
+    barra.appendChild(info);
+
+    var acoes = el('div', 'acoes-matriz');
+    var bCopiar = el('button', 'fechar', 'Copiar matriz (texto/tabulação)');
+    bCopiar.type = 'button';
+    bCopiar.setAttribute('data-acao-matriz', 'copiar');
+    bCopiar.addEventListener('click', function () {
+      var texto = Nucleo.exportarMatrizTexto(estado);
+      copiarTextoNaoBloqueante(texto, function (ok) {
+        if (ok) {
+          avisoMatriz = 'Matriz copiada em texto com tabulação. Pode colar no Word ou em outra planilha.';
+        } else {
+          mostrarTextoMatriz = true;
+          avisoMatriz = 'O navegador não permitiu copiar sozinho: o texto da matriz foi aberto abaixo para você copiar com Ctrl+C.';
+        }
+        renderMatriz();
+        var btn = document.querySelector('button[data-acao-matriz="copiar"]');
+        if (!ok) {
+          var area = document.getElementById('texto-matriz-tsv');
+          if (area) { area.focus(); area.select(); return; }
+        }
+        if (btn) { btn.focus(); }
+      });
+    });
+    acoes.appendChild(bCopiar);
+
+    var bVerTexto = el('button', 'fechar', mostrarTextoMatriz ? 'Ocultar texto para copiar' : 'Ver texto para copiar');
+    bVerTexto.type = 'button';
+    bVerTexto.setAttribute('data-acao-matriz', 'ver-texto');
+    bVerTexto.setAttribute('aria-expanded', mostrarTextoMatriz ? 'true' : 'false');
+    bVerTexto.addEventListener('click', function () {
+      mostrarTextoMatriz = !mostrarTextoMatriz;
+      renderMatriz();
+      var btn = document.querySelector('button[data-acao-matriz="ver-texto"]');
+      if (btn) { btn.focus(); }
+    });
+    acoes.appendChild(bVerTexto);
+    barra.appendChild(acoes);
+    painelTopo.appendChild(barra);
+
+    if (avisoMatriz) {
+      var status = el('p', 'dica', avisoMatriz);
+      status.setAttribute('role', 'status');
+      painelTopo.appendChild(status);
+    }
+
+    if (mostrarTextoMatriz) {
+      var caixaTsv = el('div', 'caixa-tsv');
+      var labelTsv = el('label', null, 'Texto da matriz (colunas separadas por tabulação)');
+      labelTsv.setAttribute('for', 'texto-matriz-tsv');
+      var areaTsv = document.createElement('textarea');
+      areaTsv.id = 'texto-matriz-tsv';
+      areaTsv.readOnly = true;
+      areaTsv.value = Nucleo.exportarMatrizTexto(estado);
+      caixaTsv.appendChild(labelTsv);
+      caixaTsv.appendChild(areaTsv);
+      var bSel = el('button', 'mini', 'Selecionar tudo');
+      bSel.type = 'button';
+      bSel.addEventListener('click', function () { areaTsv.focus(); areaTsv.select(); });
+      caixaTsv.appendChild(bSel);
+      painelTopo.appendChild(caixaTsv);
+    }
+    caixa.appendChild(painelTopo);
+
+    dados.grupos.forEach(function (grupo, idxGrupo) {
+      var secao = el('section', 'grupo-tema');
+      var h3 = el('h3');
+      h3.appendChild(document.createTextNode(grupo.nome + ' '));
+      h3.appendChild(el('span', 'contagem',
+        '— ' + grupo.contagemAchados + ' achado(s), ' + grupo.contagemEstudos + ' estudo(s)'));
+      secao.appendChild(h3);
+
+      if (grupo.linhas.length === 0) {
+        secao.appendChild(el('p', 'sem-resultado',
+          grupo.chave === 'sem-tema'
+            ? 'Nenhum achado sem tema.'
+            : 'Nenhum achado neste tema ainda — vincule pela ficha do achado.'));
+        caixa.appendChild(secao);
+        return;
+      }
+
+      var rolavel = el('div', 'tabela-rolavel');
+      rolavel.setAttribute('tabindex', '0');
+      rolavel.setAttribute('role', 'region');
+      rolavel.setAttribute('aria-label', 'Matriz do tema ' + grupo.nome);
+
+      var tabela = el('table', 'matriz');
+      var thead = document.createElement('thead');
+      var trHead = document.createElement('tr');
+      ['Código', 'Estudo', 'Resultado relatado', 'Direção', 'Trecho-fonte', 'Avisos'].forEach(function (col) {
+        var th = el('th', null, col);
+        th.setAttribute('scope', 'col');
+        trHead.appendChild(th);
+      });
+      thead.appendChild(trHead);
+      tabela.appendChild(thead);
+
+      var tbody = document.createElement('tbody');
+      grupo.linhas.forEach(function (linha, idxLinha) {
+        var aberta = !!linhasMatrizAbertas[linha.chaveLinha];
+        var detalheId = 'matriz-detalhe-' + idxGrupo + '-' + idxLinha;
+
+        var tr = el('tr', 'linha-resumo');
+        tr.setAttribute('data-aberta', aberta ? 'true' : 'false');
+
+        // 1. Código (expansível por mouse e teclado)
+        var tdCod = document.createElement('td');
+        var bCod = el('button', 'btn-codigo', (aberta ? '▼ ' : '▶ ') + linha.codigo);
+        bCod.type = 'button';
+        bCod.setAttribute('data-chave-linha', linha.chaveLinha);
+        bCod.setAttribute('aria-expanded', aberta ? 'true' : 'false');
+        bCod.setAttribute('aria-controls', detalheId);
+        bCod.setAttribute('aria-label',
+          (aberta ? 'Recolher' : 'Expandir') + ' rastreabilidade de ' + linha.codigo + ' — ' + linha.estudo);
+        bCod.addEventListener('click', function () {
+          if (linhasMatrizAbertas[linha.chaveLinha]) {
+            delete linhasMatrizAbertas[linha.chaveLinha];
+            if (editandoMatriz === linha.chaveLinha) { editandoMatriz = null; }
+          } else {
+            linhasMatrizAbertas[linha.chaveLinha] = true;
+          }
+          renderMatriz();
+          focarControleMatriz(linha.chaveLinha, 'codigo');
+        });
+        tdCod.appendChild(bCod);
+        if (linha.emMultiplosTemas && linha.outrosTemas.length > 0) {
+          tdCod.appendChild(el('span', 'cel-outros-temas',
+            'Também em: ' + linha.outrosTemas.join(', ')));
+        }
+        tr.appendChild(tdCod);
+
+        // 2. Estudo
+        var tdEst = document.createElement('td');
+        tdEst.appendChild(el('div', null, linha.estudo));
+        tdEst.appendChild(el('span', 'cel-estudo-id', linha.idEstudo || 'sem id_estudo'));
+        tr.appendChild(tdEst);
+
+        // 3. Resultado relatado (com desfecho visível para conferência humana)
+        var tdRes = document.createElement('td');
+        if (linha.desfecho) {
+          tdRes.appendChild(el('div', 'cel-desfecho', 'Desfecho: ' + linha.desfecho));
+        }
+        tdRes.appendChild(el('div', null, linha.resultado));
+        tr.appendChild(tdRes);
+
+        // 4. Direção
+        var tdDir = document.createElement('td');
+        if (linha.resultadoNulo) {
+          tdDir.appendChild(el('span', 'tag nulo', linha.direcao));
+          tdDir.appendChild(el('span', 'cel-aviso-curto', 'Resultado nulo'));
+        } else if (linha.direcaoInformada) {
+          tdDir.appendChild(el('span', 'tag direcao', linha.direcao));
+        } else {
+          tdDir.appendChild(el('span', 'sem-resultado', 'não informado'));
+        }
+        tr.appendChild(tdDir);
+
+        // 5. Trecho-fonte
+        var tdTrecho = document.createElement('td');
+        if (linha.situacaoTrecho === 'literal') {
+          tdTrecho.textContent = linha.trecho || 'Sem texto registrado na planilha';
+        } else if (linha.situacaoTrecho === 'resumo') {
+          tdTrecho.appendChild(el('span', 'tag aviso', 'Resumo/paráfrase'));
+          if (linha.trecho) {
+            tdTrecho.appendChild(el('div', 'cel-trecho-resumo', linha.trecho));
+          }
+        } else {
+          tdTrecho.appendChild(el('span', 'tag aviso', 'Trecho ausente'));
+          tdTrecho.appendChild(el('div', 'cel-trecho-resumo', 'Sem trecho literal registrado.'));
+        }
+        tr.appendChild(tdTrecho);
+
+        // 6. Avisos (fiel ao modelo atual e pronto para novos avisos)
+        var tdAvisos = document.createElement('td');
+        if (linha.avisos.length === 0) {
+          tdAvisos.appendChild(el('span', 'sem-resultado', 'Sem avisos'));
+        } else {
+          var boxAvisos = el('div', 'cel-avisos');
+          var tagsAvisos = el('div', 'tags');
+          if (linha.semTrechoLiteral) { tagsAvisos.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
+          if (linha.resultadoNulo) { tagsAvisos.appendChild(el('span', 'tag nulo', 'Resultado nulo')); }
+          if (linha.semTema) { tagsAvisos.appendChild(el('span', 'tag sem-tema', 'Sem tema')); }
+          if (tagsAvisos.childNodes.length > 0) { boxAvisos.appendChild(tagsAvisos); }
+          linha.avisos.forEach(function (msg) {
+            if (msg.indexOf('Sem trecho literal (') === 0) { return; }
+            if (msg.indexOf('Resultado nulo (direção neutro)') === 0) { return; }
+            if (msg === 'Tema vazio: achado em Sem tema.') { return; }
+            boxAvisos.appendChild(el('span', 'item-aviso', msg));
+          });
+          tdAvisos.appendChild(boxAvisos);
+        }
+        tr.appendChild(tdAvisos);
+        tbody.appendChild(tr);
+
+        if (aberta) {
+          var trDet = el('tr', 'linha-detalhe');
+          trDet.id = detalheId;
+          var tdDet = document.createElement('td');
+          tdDet.colSpan = 6;
+          var det = el('div', 'detalhe-matriz');
+          det.setAttribute('tabindex', '-1');
+          det.appendChild(el('h4', null,
+            'Rastreabilidade de ' + linha.codigo + ' — ' + linha.estudo +
+            (linha.idEstudo ? ' (' + linha.idEstudo + ')' : '')));
+
+          var cadeia = el('div', 'cadeia');
+          cadeia.appendChild(el('span', 'passo', '1. Afirmação: ' + linha.resultado));
+          cadeia.appendChild(el('span', 'passo', '2. Código do achado: [' + linha.codigo + ']'));
+          cadeia.appendChild(el('span', 'passo', '3. Estudo: ' + linha.estudo +
+            (linha.idEstudo ? ' · id ' + linha.idEstudo : ' · sem id_estudo')));
+          cadeia.appendChild(el('span', 'passo', '4. Linha da planilha: ' + linha.linha +
+            ' · Localização no artigo: ' + (linha.localizacao || 'não informada')));
+          cadeia.appendChild(el('span', 'passo', '5. Trecho-fonte: ' +
+            textoPassoTrecho(linha.situacaoTrecho, linha.trecho)));
+          cadeia.appendChild(el('span', 'passo', '6. Observações: ' +
+            (linha.observacoes || 'não informadas')));
+          det.appendChild(cadeia);
+
+          var dl = document.createElement('dl');
+          function par(rotulo, valor) {
+            dl.appendChild(el('dt', null, rotulo));
+            dl.appendChild(el('dd', null, valor && String(valor).trim() !== '' ? String(valor) : 'não informado'));
+          }
+          par('País', linha.contexto.pais);
+          par('Desenho', linha.contexto.desenho);
+          par('População', linha.contexto.populacao);
+          par('Amostra', linha.contexto.amostra);
+          par('Intervenção', linha.contexto.intervencao);
+          par('Comparador', linha.contexto.comparador);
+          par('Desfecho', linha.desfecho);
+          par('Direção', linha.direcao);
+          par('Medida de efeito', linha.medida);
+          par('IC 95%', linha.ic95);
+          par('Valor de p', linha.valorP);
+          par('Linha da planilha', String(linha.linha));
+          par('Localização no artigo', linha.localizacao);
+          par('Situação do trecho', linha.situacaoTrecho === 'literal' ? 'literal' :
+            Nucleo.descreverSituacao(linha.situacaoTrecho) + ' — sem trecho literal');
+          par('Observações', linha.observacoes);
+          par('Temas vinculados', linha.temas.length > 0 ? linha.temas.join(', ') : 'Sem tema');
+          det.appendChild(dl);
+
+          if (linha.avisos.length > 0) {
+            var ulAvisos = el('ul', 'avisos');
+            linha.avisos.forEach(function (m) { ulAvisos.appendChild(el('li', null, m)); });
+            det.appendChild(ulAvisos);
+          }
+
+          var achadoReal = obterAchadoPorCodigo(linha.codigo);
+          if (editandoMatriz === linha.chaveLinha && achadoReal) {
+            det.appendChild(criarFormularioEdicao(achadoReal, {
+              idPrefixo: 'matriz-' + idxGrupo + '-' + idxLinha,
+              aoSalvar: function () {
+                editandoMatriz = null;
+                avisoMatriz = 'Alterações salvas em [' + linha.codigo + ']. Código e vínculos preservados.';
+                renderMatriz();
+                renderVisao();
+                focarControleMatriz(linha.chaveLinha, 'editar');
+              },
+              aoCancelar: function () {
+                editandoMatriz = null;
+                renderMatriz();
+                focarControleMatriz(linha.chaveLinha, 'editar');
+              }
+            }));
+          } else {
+            var acoesDet = el('div', 'acoes-detalhe');
+            var bEditar = el('button', 'fechar', 'Editar achado');
+            bEditar.type = 'button';
+            bEditar.setAttribute('data-acao-matriz', 'editar');
+            bEditar.setAttribute('data-chave-linha', linha.chaveLinha);
+            bEditar.addEventListener('click', function () {
+              editandoMatriz = linha.chaveLinha;
+              avisoMatriz = '';
+              renderMatriz();
+              var campoRes = document.getElementById('ed-res-matriz-' + idxGrupo + '-' + idxLinha);
+              if (campoRes) { campoRes.focus(); }
+            });
+            acoesDet.appendChild(bEditar);
+
+            var bRecolher = el('button', 'fechar', 'Recolher detalhes');
+            bRecolher.type = 'button';
+            bRecolher.addEventListener('click', function () {
+              delete linhasMatrizAbertas[linha.chaveLinha];
+              renderMatriz();
+              focarControleMatriz(linha.chaveLinha, 'codigo');
+            });
+            acoesDet.appendChild(bRecolher);
+            det.appendChild(acoesDet);
+          }
+
+          det.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && editandoMatriz !== linha.chaveLinha) {
+              ev.preventDefault();
+              delete linhasMatrizAbertas[linha.chaveLinha];
+              renderMatriz();
+              focarControleMatriz(linha.chaveLinha, 'codigo');
+            }
+          });
+
+          tdDet.appendChild(det);
+          trDet.appendChild(tdDet);
+          tbody.appendChild(trDet);
+        }
+      });
+      tabela.appendChild(tbody);
+      rolavel.appendChild(tabela);
+      secao.appendChild(rolavel);
+      caixa.appendChild(secao);
+    });
   }
 
   function ficha(a, rotulosRep) {
@@ -2749,8 +3543,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     cadeia.appendChild(el('span', 'passo', '4. Linha da planilha: ' + a.linha +
       (a.localizacao ? ' · Localização no artigo: ' + a.localizacao : '')));
     cadeia.appendChild(el('span', 'passo', '5. Trecho-fonte: ' +
-      (a.situacaoTrecho === 'literal' ? a.trecho : 'aviso “sem trecho literal” (' +
-        Nucleo.descreverSituacao(a.situacaoTrecho) + ')')));
+      textoPassoTrecho(a.situacaoTrecho, a.trecho)));
     bloco.appendChild(cadeia);
 
     var dl = document.createElement('dl');
@@ -2788,6 +3581,32 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
           : ' — aguardando sua decisão na Visão geral.')));
     }
 
+    if (avisoFicha) {
+      var statusFicha = el('p', 'dica', avisoFicha);
+      statusFicha.setAttribute('role', 'status');
+      bloco.appendChild(statusFicha);
+    }
+
+    if (editandoFicha) {
+      bloco.appendChild(criarFormularioEdicao(a, {
+        idPrefixo: 'ficha',
+        aoSalvar: function () {
+          editandoFicha = false;
+          avisoFicha = 'Alterações salvas em [' + a.codigo + ']. Código e vínculos preservados.';
+          renderVisao();
+          renderMatriz();
+          var btnEd = document.querySelector('button[data-acao-ficha="editar"]');
+          if (btnEd) { btnEd.focus(); }
+        },
+        aoCancelar: function () {
+          editandoFicha = false;
+          renderVisao();
+          var btnEd = document.querySelector('button[data-acao-ficha="editar"]');
+          if (btnEd) { btnEd.focus(); }
+        }
+      }));
+    }
+
     // Vinculação a temas: um achado pode ficar em nenhum, um ou vários temas,
     // sempre com o mesmo código — marcar não duplica o achado.
     var vinculos = el('fieldset', 'vinculos');
@@ -2807,6 +3626,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
           ? Nucleo.vincularAchado(estado, a.codigo, tema.chave)
           : Nucleo.desvincularAchado(estado, a.codigo, tema.chave);
         renderVisao();
+        renderMatriz();
         // O re-render substitui os checkboxes: devolve o foco ao mesmo tema.
         var todos = document.querySelectorAll('.vinculos input');
         for (var i = 0; i < todos.length; i++) {
@@ -2832,15 +3652,34 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       bloco.appendChild(avisos);
     }
 
+    var acoesFicha = el('div', 'acoes-detalhe');
+    if (!editandoFicha) {
+      var bEditarFicha = el('button', 'fechar', 'Editar achado');
+      bEditarFicha.type = 'button';
+      bEditarFicha.setAttribute('data-acao-ficha', 'editar');
+      bEditarFicha.addEventListener('click', function () {
+        editandoFicha = true;
+        avisoFicha = '';
+        renderVisao();
+        var campoRes = document.getElementById('ed-res-ficha');
+        if (campoRes) { campoRes.focus(); }
+      });
+      acoesFicha.appendChild(bEditarFicha);
+    }
+
     var fechar = el('button', 'fechar', 'Fechar ficha');
     fechar.type = 'button';
     fechar.addEventListener('click', function () {
       achadoAberto = null;
+      editandoFicha = false;
+      avisoFicha = '';
       renderVisao();
       var cartoes = document.querySelectorAll('.cartao');
       if (cartoes.length > 0) { cartoes[0].focus(); }
+      else { var titVisao = document.getElementById('tit-visao'); if (titVisao) { titVisao.focus(); } }
     });
-    bloco.appendChild(fechar);
+    acoesFicha.appendChild(fechar);
+    bloco.appendChild(acoesFicha);
     return bloco;
   }
 
@@ -2855,12 +3694,19 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }
     estado = res.estado;
     achadoAberto = null;
+    editandoFicha = false;
+    avisoFicha = '';
     editandoTema = null;
     excluindoTema = null;
     avisoTemas = '';
+    linhasMatrizAbertas = Object.create(null);
+    editandoMatriz = null;
+    avisoMatriz = '';
+    mostrarTextoMatriz = false;
     renderResumo(estado);
     renderVisao();
     renderTemas();
+    renderMatriz();
     mostrarTela('importar');
   }
 
@@ -2901,6 +3747,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
   });
 
   renderVisao();
+  renderMatriz();
 })();
 /* UI_FIM */
 </script>
