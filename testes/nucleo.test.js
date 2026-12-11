@@ -1675,6 +1675,9 @@ test('regra de repetição no app e no README descreve a regra real', () => {
   assert.match(regra, /par é único na sessão/i, 'regra diz que o par é único');
   assert.match(regra, /Números, palavras comuns/i, 'regra deixa claro que número isolado não marca');
   assert.match(regra, /decisão é sempre humana/i, 'regra preserva a confirmação humana');
+  assert.match(regra,
+    /idênticos após normalização e compartilham ao menos um termo significativo/i,
+    'regra de texto idêntico exige ao menos um termo significativo em comum');
 
   const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
   [
@@ -1686,7 +1689,12 @@ test('regra de repetição no app e no README descreve a regra real', () => {
     /direção vazia não forma par/i,
     /unidades de medida e de tempo/i,
     /50 pares por vez/i,
+    /idênticos depois de normalização[\s\S]*compartilham ao menos um termo significativo/i,
+    /não é\s+marcado[\s\S]*não tem botão Confirmar\/Rejeitar/i,
     /Editar o resultado/i,
+    /situação do trecho[\s\S]*não descarta\s+a decisão/i,
+    /Mover o achado de tema/i,
+    /excluir um tema[\s\S]*descarta as decisões/i,
     /nova confirmação|feita de novo/i
   ].forEach((padrao) => {
     assert.match(readme, padrao, 'README documenta a regra real: ' + padrao);
@@ -1780,6 +1788,76 @@ test('editar o resultado descarta a decisão e exige nova confirmação', () => 
     'a confirmação antiga não reaparece sozinha');
   const novoPar = Nucleo.possiveisRepeticoes(estado).find(p => p.chave === par.chave);
   assert.equal(novoPar.status, 'pendente', 'o par volta pendente e pede nova decisão');
+});
+
+test('editar situação do trecho ou observações não perde a confirmação', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  let estado = importar(cabecalho +
+    'E1;Silva (2020);Caiu cinco;Controle pressórico;a favor;Dor\n' +
+    'E2;Souza (2021);Caiu cinco;Controle pressórico;a favor;Dor\n');
+
+  const par = Nucleo.possiveisRepeticoes(estado)[0];
+  estado = Nucleo.decidirRepeticao(estado, par.chave, 'confirmada');
+
+  estado = Nucleo.editarAchado(estado, par.codigoB, {
+    situacaoTrecho: 'resumo',
+    observacoes: 'Conferido na revisão'
+  });
+  assert.equal(estado.repeticoes[par.chave], 'confirmada',
+    'situação e observações não entram na regra e mantêm a decisão');
+  assert.equal(Nucleo.rotuloRepeticao(estado, par.codigoB), 'Achado repetido',
+    'o achado continua repetido depois da edição desses campos');
+
+  estado = Nucleo.editarAchado(estado, par.codigoB, { resultado: 'Outro texto' });
+  assert.equal(estado.repeticoes[par.chave], undefined,
+    'mudar o resultado continua descartando a decisão');
+});
+
+test('texto idêntico sem termo significativo em comum não forma par', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  const estado = importar(cabecalho +
+    'E1;Silva (2020);5 mmHg em 6 meses;Controle pressórico;a favor;\n' +
+    'E2;Souza (2021);5 mmHg em 6 meses;Controle pressórico;a favor;\n');
+
+  assert.equal(Nucleo.possiveisRepeticoes(estado).length, 0,
+    'texto igual só com números/unidades não basta: falta termo significativo');
+});
+
+test('mover o achado de tema descarta a decisão e pede nova confirmação', () => {
+  let estado = importar(csvFicticio);
+  const a01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  const tema = estado.temas.find(t => t.nome === 'Controle pressórico');
+  assert.ok(tema, 'tema do par existe no conjunto fictício');
+
+  estado = Nucleo.decidirRepeticao(estado, 'A01|A05', 'confirmada');
+  assert.equal(Nucleo.rotuloRepeticao(estado, a01.codigo), 'Achado repetido');
+
+  estado = Nucleo.desvincularAchado(estado, a01.codigo, tema.chave);
+  assert.equal(estado.repeticoes['A01|A05'], undefined,
+    'desvincular o tema descarta a decisão do par');
+  assert.ok(!Nucleo.possiveisRepeticoes(estado).some(p => p.chave === 'A01|A05'),
+    'sem o tema em comum, o par deixa de ser candidato');
+
+  estado = Nucleo.vincularAchado(estado, a01.codigo, tema.chave);
+  const par = Nucleo.possiveisRepeticoes(estado).find(p => p.chave === 'A01|A05');
+  assert.ok(par, 'revincular o tema traz o par de volta');
+  assert.equal(par.status, 'pendente', 'o par volta pendente, não confirmado');
+  assert.equal(Nucleo.rotuloRepeticao(estado, a01.codigo), 'Possível repetição',
+    'a confirmação antiga não reaparece sozinha');
+});
+
+test('excluir tema descarta as decisões dos pares do achado', () => {
+  let estado = importar(csvFicticio);
+  const tema = estado.temas.find(t => t.nome === 'Controle pressórico');
+  estado = Nucleo.decidirRepeticao(estado, 'A01|A05', 'confirmada');
+
+  estado = Nucleo.excluirTema(estado, tema.chave);
+  assert.equal(estado.repeticoes['A01|A05'], undefined,
+    'excluir o tema descarta a decisão dos pares que envolvem os achados');
+  assert.ok(!Nucleo.possiveisRepeticoes(estado).some(p => p.chave === 'A01|A05'),
+    'o par some quando o tema deixa de existir');
+  assert.equal(Nucleo.rotuloRepeticao(estado, 'A01'), null,
+    'o achado deixa de aparecer como repetido');
 });
 
 // --- 10. Matriz de síntese rastreável (Issue #18) -----------------------

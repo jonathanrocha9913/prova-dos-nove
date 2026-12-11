@@ -54,8 +54,8 @@ externo). Dois achados só aparecem como candidatos quando:
    significativos** e similaridade de **pelo menos 25% (Jaccard)** depois de
    remover palavras comuns, unidades de medida e de tempo e números. Textos
    idênticos depois de normalização (maiúsculas, acentos e espaços) também são
-   candidatos, mesmo quando a aproximação por prefixo reduz o conteúdo a um
-   termo.
+   candidatos quando compartilham ao menos um termo significativo, mesmo que a
+   aproximação por prefixo reduza o conteúdo a um termo.
 
 A comparação usa os **4 primeiros caracteres** de cada palavra para aproximar
 plurais e flexões (por exemplo, “tomadas” e “tomar”). Por isso ela também pode
@@ -63,8 +63,9 @@ unir palavras diferentes (por exemplo, “pressão” e “presença”): esse f
 positivo é esperado, o painel mostra as duas grafias normalizadas (“pressao ≈
 presenca”, sem acentos, como são comparadas) e a decisão é sempre humana. Pelo
 mesmo motivo, uma flexão que não compartilhe os 4
-primeiros caracteres pode escapar da marcação; nesse caso, a comparação lado a
-lado e a confirmação manual continuam disponíveis.
+primeiros caracteres pode escapar da marcação. Nesse caso, o par **não é
+marcado**, não aparece no painel e **não tem botão Confirmar/Rejeitar**; a
+conferência manual dos achados na Visão geral e na Matriz continua necessária.
 
 Números são ignorados: tema ou número igual, isoladamente, não marca repetição.
 Unidades genéricas (mmHg, mg, mL, kg, cm, mm) e de tempo (mês/meses, ano/anos,
@@ -79,10 +80,14 @@ O painel exibe no máximo **50 pares por vez**. Se houver mais candidatos,
 confirme ou rejeite os visíveis para reduzir a lista; o contador informa quantos
 pares ficaram fora da exibição.
 
-**Editar o resultado** (ou a situação do trecho) de um achado descarta as
-decisões dos pares em que ele aparece: com o texto novo, a confirmação ou
-rejeição precisa ser feita de novo. Isso evita que um “Achado repetido” antigo
-reapareça sozinho se o texto voltar a casar.
+**Editar o resultado** de um achado descarta as decisões dos pares em que ele
+aparece: com o texto novo, a confirmação ou rejeição precisa ser feita de novo.
+Isso evita que um “Achado repetido” antigo reapareça sozinho se o texto voltar a
+casar. Editar somente a **situação do trecho** ou as **observações** não descarta
+a decisão, porque esses campos não entram na regra. **Mover o achado de tema**
+(vincular ou desvincular) ou **excluir um tema** também descarta as decisões dos
+pares que envolvem o achado, pois o tema faz parte da regra; o par precisa ser
+confirmado de novo.
 
 ### O que os testes cobrem
 
@@ -139,8 +144,11 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   igual isolado, exige direção informada nos dois lados e aceita texto parecido
   com números diferentes; colisões de prefixo de 4 letras são sinalizadas e o
   painel mostra as duas grafias; texto idêntico com flexão que colapsa no prefixo
-  vira candidato; unidades de medida e de tempo sozinhas não formam par; editar o
-  resultado descarta a decisão anterior; o par que compartilha dois temas aparece
+  vira candidato quando há ao menos um termo significativo em comum; unidades de
+  medida e de tempo sozinhas não formam par; editar o resultado descarta a decisão
+  anterior, mas editar situação do trecho ou observações a mantém; mover o achado
+  de tema (vincular/desvincular) e excluir o tema também descartam a decisão e
+  pedem nova confirmação; o par que compartilha dois temas aparece
   uma vez; confirmar/rejeitar preserva os dados e “Achado repetido” só aparece
   após confirmar; o filtro por possível repetição mostra os achados dos pares
   pendentes/confirmados e mantém resultado nulo como nulo;

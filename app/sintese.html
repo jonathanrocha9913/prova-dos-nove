@@ -1819,7 +1819,12 @@ var Nucleo = (function () {
     // Excluir desvincula: os achados vão para Sem tema, nada é apagado.
     estado.achados.forEach(function (a) {
       var i = a.temaChaves.indexOf(chave);
-      if (i !== -1) { a.temaChaves.splice(i, 1); }
+      if (i !== -1) {
+        a.temaChaves.splice(i, 1);
+        // O tema faz parte da regra: quem estava nesse tema precisa de nova
+        // confirmação nos pares em que aparece.
+        descartarDecisoesDoAchado(estado, a.codigo);
+      }
     });
     return estado;
   }
@@ -1829,8 +1834,12 @@ var Nucleo = (function () {
     var achado = achadoPorCodigo(estado.achados, codigo);
     if (!achado) { return estado; }
     var i = achado.temaChaves.indexOf(chaveTema);
+    var mudou = (ligar && i === -1) || (!ligar && i !== -1);
     if (ligar && i === -1) { achado.temaChaves.push(chaveTema); }
     if (!ligar && i !== -1) { achado.temaChaves.splice(i, 1); }
+    // O tema faz parte da regra de repetição: mover o achado de tema pede nova
+    // confirmação nos pares em que ele aparece.
+    if (mudou) { descartarDecisoesDoAchado(estado, codigo); }
     return estado;
   }
 
@@ -1947,7 +1956,7 @@ var Nucleo = (function () {
   //      como possível divergência, não como repetição;
   //   4. o conteúdo do desfecho + resultado compartilha pelo menos 2 termos
   //      significativos e similaridade de Jaccard >= 25%, ou o texto inteiro é
-  //      idêntico após normalização.
+  //      idêntico após normalização e compartilha ao menos um termo significativo.
   // A comparação usa os 4 primeiros caracteres de cada palavra para aproximar
   // plurais/flexões. Isso pode unir palavras diferentes (falso positivo), então
   // a decisão é sempre humana. Números, palavras comuns, unidades de medida e de
@@ -2080,7 +2089,8 @@ var Nucleo = (function () {
             var textoA = textosPorCodigo[a.codigo] || '';
             var textoB = textosPorCodigo[b.codigo] || '';
             // Textos idênticos são candidatos mesmo quando a aproximação por
-            // prefixo reduziu o conteúdo a um único termo.
+            // prefixo reduziu o conteúdo a um único termo, desde que compartilhem
+            // ao menos um termo significativo.
             var textoIdentico = textoA !== '' && textoA === textoB && comuns.length >= 1;
             if (!textoIdentico && (comuns.length < MIN_TERMOS_COMUNS || semelhanca < LIMIAR_SEMELHANCA)) {
               continue;
@@ -2191,15 +2201,18 @@ var Nucleo = (function () {
       'mesma direção informada nos dois lados (direção vazia não forma par e direção ' +
       'diferente é possível divergência), cujo desfecho e resultado compartilham pelo menos 2 ' +
       'termos significativos e similaridade de pelo menos 25% (Jaccard) ou são ' +
-      'idênticos após normalização. A comparação usa os 4 primeiros caracteres de ' +
+      'idênticos após normalização e compartilham ao menos um termo significativo. ' +
+      'A comparação usa os 4 primeiros caracteres de ' +
       'cada palavra para aproximar plurais/flexões; isso pode gerar falsos positivos, ' +
       'sempre confirmados por você. Números, palavras comuns e unidades de medida ou ' +
       'tempo não contam; tema ou número igual, isoladamente, não marca repetição. ' +
       'Cada par é único na sessão, mesmo com dois temas em comum. A decisão é sempre humana.';
   }
 
-  // Editar um achado invalida as decisões dos pares em que ele aparece: a
-  // pesquisadora precisa confirmar ou rejeitar de novo com o texto atual.
+  // Editar o resultado de um achado invalida as decisões dos pares em que ele
+  // aparece: a regra usa desfecho + resultado, então a pesquisadora precisa
+  // confirmar ou rejeitar de novo com o texto atual. Situação do trecho e
+  // observações não entram na regra e não invalidam a decisão.
   function descartarDecisoesDoAchado(estado, codigo) {
     if (!estado.repeticoes) { return; }
     Object.keys(estado.repeticoes).forEach(function (chave) {
@@ -2243,14 +2256,14 @@ var Nucleo = (function () {
       novasObservacoes = String(alteracoes.observacoes == null ? '' : alteracoes.observacoes).trim();
     }
 
-    var mudou = novoResultado !== achado.resultado ||
-      novaSituacao !== achado.situacaoTrecho ||
-      novasObservacoes !== achado.observacoes;
+    var mudouResultado = novoResultado !== achado.resultado;
     achado.resultado = novoResultado;
     achado.situacaoTrecho = novaSituacao;
     achado.semTrechoLiteral = novaSituacao !== 'literal';
     achado.observacoes = novasObservacoes;
-    if (mudou) { descartarDecisoesDoAchado(estado, codigo); }
+    // Só o resultado entra na regra de repetição; mudar situação do trecho ou
+    // observações não deve apagar uma confirmação válida.
+    if (mudouResultado) { descartarDecisoesDoAchado(estado, codigo); }
     return estado;
   }
 
@@ -2917,7 +2930,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       ' · Tema(s) em comum: ' + par.temas.map(function (t) { return t.nome; }).join(', ') +
       ' · Semelhança textual: ' + Math.round(par.semelhanca * 100) + '%' +
       ' · Termos em comum: ' + descreverTermosComuns(par) + '.' +
-      (par.textoIdentico ? ' Textos idênticos após normalização.' : '')));
+      (par.textoIdentico ? ' Textos idênticos após normalização e com ao menos um termo significativo em comum.' : '')));
     bloco.appendChild(meta);
 
     var rolagem = el('div', 'comparacao-rolagem');
