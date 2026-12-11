@@ -10,7 +10,7 @@ origem de cada um (estudo, linha e trecho), agrupa os achados por tema (criar,
 renomear, excluir e vincular sem perder achados), monta a **Matriz de síntese**
 rastreável por tema (com expansão por mouse e teclado, edição preservando código
 e vínculos e cópia em texto/tabulação), sinaliza possíveis repetições entre
-estudos para confirmação humana e prepara o terreno para o prompt de verificação.
+estudos para confirmação humana e gera o prompt de verificação aprovado.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
 
 ### Como abrir o app
@@ -35,9 +35,55 @@ anonimizados.
 Requisito: [Node.js](https://nodejs.org) 18 ou mais novo (não precisa instalar
 pacotes — os testes usam apenas a biblioteca padrão).
 
-```powershell
-node --test testes/nucleo.test.js
+```sh
+node --test testes/*.test.js
 ```
+
+A suíte usa somente a biblioteca padrão do Node.js. Os testes do navegador são
+opcionais nesse comando e aparecem como ignorados sem `SINTESE_CHROME`.
+Para executá-los também, informe o caminho de Chrome/Chromium instalado. No macOS:
+
+```sh
+SINTESE_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' node --test testes/*.test.js
+```
+
+A conferência do navegador abre um perfil temporário isolado, sem usar seu perfil
+pessoal, e importa somente o CSV fictício. Ela usa o protocolo local do navegador
+por pipes (sem servidor, rede, pacotes ou biblioteca de automação).
+
+### Prompt de verificação
+
+Na tela **5. Prompt**, o contexto da revisão e o rascunho da síntese são opcionais.
+Abra **Contexto da revisão** para preencher pergunta, tipo, método/justificativa,
+certeza por desfecho e critério de agrupamento. Campos vazios viram “NÃO INFORMADO”
+ou “NÃO FORNECIDO”; o app não atribui certeza nem inventa dados.
+
+**Gerar prompt de verificação** prepara uma prévia de somente leitura, seguindo o
+modelo aprovado no Anexo A da especificação. Ela inclui todos os achados da sessão,
+mesmo com filtros ativos, com os temas atuais, trechos, situação do trecho, linha,
+localização, observações e decisões de repetição, além do contexto dos estudos.
+Um achado vinculado a dois temas aparece uma única vez, com ambos os vínculos.
+As tabelas usam células em notação JSON: aspas e quebras internas são representadas
+com escapes, preservando o conteúdo, e barras verticais são escapadas para não
+quebrar as colunas. Isso não é uma mudança dos valores originais.
+
+Qualquer alteração que mude o conteúdo do prompt — contexto, rascunho, temas,
+resultado, situação do trecho, observações ou decisões de repetição — marca a
+prévia como **desatualizada**. O texto anterior permanece visível, mas os botões
+de cópia e download ficam desabilitados até gerar novamente. Trocar apenas o
+filtro ou a tela não altera o texto e não invalida a prévia. Substituir a planilha
+com confirmação inicia outra sessão e limpa o contexto e a prévia anteriores.
+
+**Copiar prompt** usa a área de transferência e oferece seleção do texto para
+cópia manual se o navegador bloquear a operação. **Selecionar texto para cópia
+manual** também fica disponível diretamente. **Baixar .txt** salva exatamente o
+conteúdo exibido em UTF-8, como `prompt-verificacao.txt`.
+
+O app não chama ChatGPT/Claude nem interpreta sua resposta. Colar o prompt em
+outro serviço é uma ação externa e deliberada. As checagens A/B/C/D e as regras
+contra fontes inventadas ou instruções nos dados são orientações para a IA;
+não garantem sua obediência e não substituem a revisão humana. Use só dados
+fictícios, sintéticos ou verdadeiramente anonimizados, conforme o AGENTS.md.
 
 ### Regra de possível repetição
 
@@ -164,6 +210,11 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   e observações refletindo na matriz, na ficha e nos avisos sem perder código,
   linha ou vínculos; cópia em texto com tabulação (TSV) com os mesmos achados;
   rolagem horizontal e controles acessíveis por teclado;
+- prompt (Issue #20): preservação das instruções do modelo aprovado, dez códigos,
+  fontes e avisos, campos vazios, vínculos múltiplos sem duplicação, filtros que
+  não excluem achados da saída, resultado/tema/decisões atuais e conteúdo com
+  marcadores ou comandos mantido como dado; os testes do navegador conferem
+  geração, desatualização, regeneração, cópia com seleção manual e download;
 - privacidade e operação offline: o app não usa rede, URLs externas,
   armazenamento, `innerHTML` nem `eval`; célula com `<script>` fica como texto;
   leitura de `.xlsx` executa sem `fetch`/rede.
@@ -197,7 +248,12 @@ mesmo quando há campos multilinha.
   e colar no Word ou em uma planilha, e testar a rolagem horizontal em tela
   estreita (390 px);
 - testar em tela estreita (390 px) e navegação por teclado;
-- colar o prompt gerado (fatia 07) no ChatGPT/Claude e conferir as checagens.
+- na tela Prompt, preencher ou deixar vazio o contexto, gerar, editar tema,
+  resultado ou marcação e conferir o aviso de prévia desatualizada; gerar de novo,
+  copiar, testar a seleção manual com a permissão de cópia bloqueada e abrir o
+  `.txt` baixado para comparar com o texto da prévia;
+- colar o prompt gerado no ChatGPT/Claude, apenas com os dados fictícios, e
+  conferir as checagens; essa etapa humana não é feita pela suíte automática.
 
 Registro do aceite manual fica na Issue do ticket correspondente.
 
@@ -206,7 +262,7 @@ Registro do aceite manual fica na Issue do ticket correspondente.
 ```
 app/sintese.html          app em arquivo único (núcleo + leitor .xlsx offline + interface)
 dados/estudos-ficticios.* conjunto fictício de teste (Issue #5)
-testes/nucleo.test.js     suíte de testes automatizados (CSV, XLSX, temas, matriz e repetição)
+testes/                   testes do núcleo, prompt e navegador; fixture do modelo aprovado
 docs/                     pesquisas e documentação de agentes
 GLOSSARY.md               vocabulário do domínio
 ```
