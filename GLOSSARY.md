@@ -1,6 +1,6 @@
 # App de síntese para revisão sistemática
 
-Contexto do app que apoia a fase de síntese de uma revisão sistemática: lê a planilha de extração, agrupa achados por tema mantendo o trecho-fonte e destaca achados repetidos entre estudos.
+Contexto do app que apoia a fase de síntese de uma revisão sistemática: lê a planilha de extração, agrupa achados por tema mantendo o trecho-fonte e sinaliza possíveis repetições entre estudos para confirmação humana.
 
 ## Language
 
@@ -9,8 +9,8 @@ Unidade central de informação do app: um resultado concreto (numérico ou qual
 _Avoid_: Dado bruto, evidência solta, linha da planilha, extração
 
 **Achado repetido**:
-O mesmo resultado, ou o mesmo número, relatado por estudos diferentes, ainda que com palavras diferentes.
-_Avoid_: Duplicata, achado duplicado, repetição de referência
+O mesmo resultado relatado por estudos diferentes, depois de confirmação humana. Número igual, isoladamente, não confirma repetição.
+_Avoid_: Duplicata, achado duplicado, repetição de referência, número igual isolado
 
 **Afirmação órfã**:
 Frase de resultado na síntese que não aponta para nenhum código de achado válido e, portanto, não tem lastro verificável.

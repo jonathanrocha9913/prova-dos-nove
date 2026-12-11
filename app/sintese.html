@@ -1946,9 +1946,13 @@ var Nucleo = (function () {
   //   3. os dois têm a mesma direção informada — direção diferente é tratada
   //      como possível divergência, não como repetição;
   //   4. o conteúdo do desfecho + resultado compartilha pelo menos 2 termos
-  //      significativos e similaridade de Jaccard >= 25%.
-  // Números são descartados, e palavras comuns/medidas genéricas não contam
-  // como sinal. O par é único na sessão, mesmo que compartilhe dois temas.
+  //      significativos e similaridade de Jaccard >= 25%, ou o texto inteiro é
+  //      idêntico após normalização.
+  // A comparação usa os 4 primeiros caracteres de cada palavra para aproximar
+  // plurais/flexões. Isso pode unir palavras diferentes (falso positivo), então
+  // a decisão é sempre humana. Números, palavras comuns, unidades de medida e de
+  // tempo são descartados. O par é único na sessão, mesmo que compartilhe dois
+  // temas.
 
   var STATUS_REPETICAO = { pendente: true, confirmada: true, rejeitada: true };
   var LIMIAR_SEMELHANCA = 0.25;
@@ -1965,27 +1969,39 @@ var Nucleo = (function () {
     'grupos', 'media', 'medio', 'medias', 'medido', 'medida', 'medidas', 'valor',
     'valores', 'ponto', 'pontos', 'diferenca', 'diferencas', 'resultado', 'resultados',
     'relatado', 'relatada', 'relataram', 'apresentou', 'apresentaram', 'observada',
-    'observado', 'significativa', 'significativo', 'estatistica', 'estatisticamente'
+    'observado', 'significativa', 'significativo', 'estatistica', 'estatisticamente',
+    // Unidades e tempo genéricos: não sustentam repetição por si só.
+    'mmhg', 'mg', 'ml', 'kg', 'cm', 'mm', 'miligrama', 'miligramas',
+    'mililitro', 'mililitros', 'quilograma', 'quilogramas', 'centimetro',
+    'centimetros', 'milimetro', 'milimetros', 'mes', 'meses', 'ano', 'anos',
+    'semana', 'semanas', 'dia', 'dias', 'hora', 'horas', 'vez', 'vezes',
+    'cento', 'porcento', 'percentual', 'porcentagem'
   ].forEach(function (termo) { TERMOS_IGNORADOS[termo] = true; });
 
   function chavePar(codigoA, codigoB) {
     return codigoA < codigoB ? codigoA + '|' + codigoB : codigoB + '|' + codigoA;
   }
 
-  // Prefixo curto: aproxima plurais e flexões (ex.: "tomadas" e "tomar").
-  function radicalRepeticao(palavra) {
+  // Prefixo de 4 caracteres: aproxima plurais/flexões (ex.: "tomadas" e
+  // "tomar"), mas pode unir palavras diferentes (ex.: "pressão" e "presença").
+  // A interface mostra as duas grafias; a decisão continua humana.
+  function prefixoComparacao(palavra) {
     return palavra.length > 4 ? palavra.slice(0, 4) : palavra;
   }
 
+  function textoComparavel(achado) {
+    return normalizarTexto((achado.desfecho || '') + ' ' + (achado.resultado || ''));
+  }
+
   function termosComparaveis(achado) {
-    var texto = normalizarTexto((achado.desfecho || '') + ' ' + (achado.resultado || ''));
+    var texto = textoComparavel(achado);
     var palavras = texto.split(/[^a-z0-9]+/);
     var vistos = {};
     var termos = [];
     palavras.forEach(function (palavra) {
       if (palavra === '' || palavra.length < 3 || /^[0-9]+$/.test(palavra)) { return; }
       if (TERMOS_IGNORADOS[palavra]) { return; }
-      var radical = radicalRepeticao(palavra);
+      var radical = prefixoComparacao(palavra);
       if (vistos[radical]) { return; }
       vistos[radical] = true;
       termos.push({ radical: radical, palavra: palavra });
@@ -2028,8 +2044,10 @@ var Nucleo = (function () {
     // Tokeniza cada achado uma única vez; a comparação de pares só faz a
     // interseção dos conjuntos já prontos.
     var termosPorCodigo = {};
+    var textosPorCodigo = {};
     estado.achados.forEach(function (a) {
       termosPorCodigo[a.codigo] = termosComparaveis(a);
+      textosPorCodigo[a.codigo] = textoComparavel(a);
     });
     var estudoPorChave = {};
     estado.estudos.forEach(function (e) { estudoPorChave[e.chave] = e; });
@@ -2051,11 +2069,20 @@ var Nucleo = (function () {
             var termosA = termosPorCodigo[a.codigo];
             var termosB = termosPorCodigo[b.codigo];
             var radicaisB = {};
-            termosB.forEach(function (t) { radicaisB[t.radical] = true; });
+            var termosBPorRadical = {};
+            termosB.forEach(function (t) {
+              radicaisB[t.radical] = true;
+              termosBPorRadical[t.radical] = t;
+            });
             var comuns = termosA.filter(function (t) { return radicaisB[t.radical]; });
             var uniao = termosA.length + termosB.length - comuns.length;
             var semelhanca = uniao === 0 ? 0 : comuns.length / uniao;
-            if (comuns.length < MIN_TERMOS_COMUNS || semelhanca < LIMIAR_SEMELHANCA) {
+            var textoA = textosPorCodigo[a.codigo] || '';
+            var textoB = textosPorCodigo[b.codigo] || '';
+            // Textos idênticos são candidatos mesmo quando a aproximação por
+            // prefixo reduziu o conteúdo a um único termo.
+            var textoIdentico = textoA !== '' && textoA === textoB && comuns.length >= 1;
+            if (!textoIdentico && (comuns.length < MIN_TERMOS_COMUNS || semelhanca < LIMIAR_SEMELHANCA)) {
               continue;
             }
             var estudoA = estudoPorChave[a.estudoChave] || null;
@@ -2070,6 +2097,15 @@ var Nucleo = (function () {
               estudoB: estudoB,
               temas: [],
               termosComuns: comuns.map(function (t) { return t.palavra; }),
+              termosComunsDetalhados: comuns.map(function (t) {
+                var termoB = termosBPorRadical[t.radical];
+                return {
+                  radical: t.radical,
+                  palavraA: t.palavra,
+                  palavraB: termoB ? termoB.palavra : t.palavra
+                };
+              }),
+              textoIdentico: textoIdentico,
               semelhanca: semelhanca,
               status: 'pendente',
               diferencasContexto: diferencasDeContexto(estudoA, estudoB)
@@ -2151,10 +2187,25 @@ var Nucleo = (function () {
 
   function textoRegraRepeticao() {
     return 'Comparação textual transparente, sem IA nem serviço externo: dois achados ' +
-      'de estudos diferentes, no mesmo tema, com a mesma direção informada, cujo ' +
-      'desfecho e resultado compartilham pelo menos 2 termos significativos e ' +
-      'similaridade de pelo menos 25% (Jaccard). Números não contam; tema ou número ' +
-      'igual, isoladamente, não marca repetição. A decisão é sempre humana.';
+      'de estudos diferentes, no mesmo tema de verdade (Sem tema não conta), com a ' +
+      'mesma direção informada nos dois lados (direção vazia não forma par e direção ' +
+      'diferente é possível divergência), cujo desfecho e resultado compartilham pelo menos 2 ' +
+      'termos significativos e similaridade de pelo menos 25% (Jaccard) ou são ' +
+      'idênticos após normalização. A comparação usa os 4 primeiros caracteres de ' +
+      'cada palavra para aproximar plurais/flexões; isso pode gerar falsos positivos, ' +
+      'sempre confirmados por você. Números, palavras comuns e unidades de medida ou ' +
+      'tempo não contam; tema ou número igual, isoladamente, não marca repetição. ' +
+      'Cada par é único na sessão, mesmo com dois temas em comum. A decisão é sempre humana.';
+  }
+
+  // Editar um achado invalida as decisões dos pares em que ele aparece: a
+  // pesquisadora precisa confirmar ou rejeitar de novo com o texto atual.
+  function descartarDecisoesDoAchado(estado, codigo) {
+    if (!estado.repeticoes) { return; }
+    Object.keys(estado.repeticoes).forEach(function (chave) {
+      var partes = String(chave).split('|');
+      if (partes.indexOf(codigo) !== -1) { delete estado.repeticoes[chave]; }
+    });
   }
 
   // Edita resultado, situação do trecho e observações de um achado,
@@ -2192,10 +2243,14 @@ var Nucleo = (function () {
       novasObservacoes = String(alteracoes.observacoes == null ? '' : alteracoes.observacoes).trim();
     }
 
+    var mudou = novoResultado !== achado.resultado ||
+      novaSituacao !== achado.situacaoTrecho ||
+      novasObservacoes !== achado.observacoes;
     achado.resultado = novoResultado;
     achado.situacaoTrecho = novaSituacao;
     achado.semTrechoLiteral = novaSituacao !== 'literal';
     achado.observacoes = novasObservacoes;
+    if (mudou) { descartarDecisoesDoAchado(estado, codigo); }
     return estado;
   }
 
@@ -2839,6 +2894,16 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     return estudo && estudo.contexto ? valorTexto(estudo.contexto[campo]) : 'não informado';
   }
 
+  function descreverTermosComuns(par) {
+    var detalhes = par.termosComunsDetalhados || [];
+    if (detalhes.length === 0) {
+      return (par.termosComuns || []).join(', ');
+    }
+    return detalhes.map(function (t) {
+      return t.palavraA === t.palavraB ? t.palavraA : t.palavraA + ' ≈ ' + t.palavraB;
+    }).join(', ');
+  }
+
   function parRepeticao(par) {
     var bloco = el('article', 'par-repeticao');
     bloco.setAttribute('data-par', par.chave);
@@ -2851,7 +2916,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     meta.appendChild(document.createTextNode(
       ' · Tema(s) em comum: ' + par.temas.map(function (t) { return t.nome; }).join(', ') +
       ' · Semelhança textual: ' + Math.round(par.semelhanca * 100) + '%' +
-      ' · Termos em comum: ' + par.termosComuns.join(', ') + '.'));
+      ' · Termos em comum: ' + descreverTermosComuns(par) + '.' +
+      (par.textoIdentico ? ' Textos idênticos após normalização.' : '')));
     bloco.appendChild(meta);
 
     var rolagem = el('div', 'comparacao-rolagem');
@@ -2910,7 +2976,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       botao.type = 'button';
       botao.setAttribute('data-par', par.chave);
       botao.setAttribute('data-acao', acao);
-      if (par.status === status) { botao.setAttribute('aria-pressed', 'true'); }
+      botao.setAttribute('aria-pressed', par.status === status ? 'true' : 'false');
       botao.addEventListener('click', function () {
         estado = Nucleo.decidirRepeticao(estado, par.chave, status);
         achadoAberto = null;

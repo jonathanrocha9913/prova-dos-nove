@@ -46,18 +46,43 @@ externo). Dois achados só aparecem como candidatos quando:
 
 1. vêm de **estudos diferentes**;
 2. compartilham ao menos um **tema** de verdade (o grupo **Sem tema** não conta);
-3. os dois têm a **mesma direção informada** — direção diferente é tratada como
-   possível divergência, não como repetição;
+3. os dois têm a **mesma direção informada** — a regra exige direção preenchida
+   nos dois lados; direção vazia não forma par e direção diferente é tratada como
+   possível divergência, não como repetição (decisão explícita para não marcar
+   como repetição o que pode ser divergência);
 4. o conteúdo do **desfecho + resultado** compartilha ao menos **2 termos
    significativos** e similaridade de **pelo menos 25% (Jaccard)** depois de
-   remover palavras comuns, medidas genéricas e números.
+   remover palavras comuns, unidades de medida e de tempo e números. Textos
+   idênticos depois de normalização (maiúsculas, acentos e espaços) também são
+   candidatos, mesmo quando a aproximação por prefixo reduz o conteúdo a um
+   termo.
+
+A comparação usa os **4 primeiros caracteres** de cada palavra para aproximar
+plurais e flexões (por exemplo, “tomadas” e “tomar”). Por isso ela também pode
+unir palavras diferentes (por exemplo, “pressão” e “presença”): esse falso
+positivo é esperado, o painel mostra as duas grafias normalizadas (“pressao ≈
+presenca”, sem acentos, como são comparadas) e a decisão é sempre humana. Pelo
+mesmo motivo, uma flexão que não compartilhe os 4
+primeiros caracteres pode escapar da marcação; nesse caso, a comparação lado a
+lado e a confirmação manual continuam disponíveis.
 
 Números são ignorados: tema ou número igual, isoladamente, não marca repetição.
-Cada par é único na sessão, mesmo quando os dois achados compartilham dois temas.
-O app mostra os candidatos lado a lado (estudo, resultado, números, trecho e
-diferenças de contexto). **Confirmar** ou **Rejeitar** muda apenas o status; os
-achados, estudos, números e trechos não são fundidos, apagados ou alterados.
-“Achado repetido” só aparece depois da confirmação humana.
+Unidades genéricas (mmHg, mg, mL, kg, cm, mm) e de tempo (mês/meses, ano/anos,
+semana/semanas, dia/dias, hora/horas) não sustentam um par sozinhas. Cada par é
+único na sessão, mesmo quando os dois achados compartilham dois temas. O app
+mostra os candidatos lado a lado (estudo, resultado, números, trecho e diferenças
+de contexto). **Confirmar** ou **Rejeitar** muda apenas o status; os achados,
+estudos, números e trechos não são fundidos, apagados ou alterados. “Achado
+repetido” só aparece depois da confirmação humana.
+
+O painel exibe no máximo **50 pares por vez**. Se houver mais candidatos,
+confirme ou rejeite os visíveis para reduzir a lista; o contador informa quantos
+pares ficaram fora da exibição.
+
+**Editar o resultado** (ou a situação do trecho) de um achado descarta as
+decisões dos pares em que ele aparece: com o texto novo, a confirmação ou
+rejeição precisa ser feita de novo. Isso evita que um “Achado repetido” antigo
+reapareça sozinho se o texto voltar a casar.
 
 ### O que os testes cobrem
 
@@ -111,11 +136,14 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
 - possível repetição (Issue #19): no conjunto fictício, só FIC-01/FIC-05 e
   FIC-02/FIC-07 são candidatos; FIC-03/FIC-08 (direções diferentes) e
   FIC-04/FIC-06/FIC-09/FIC-10 não são marcados; a regra rejeita tema ou número
-  igual isolado e aceita texto parecido com números diferentes; o par que
-  compartilha dois temas aparece uma vez; confirmar/rejeitar preserva os dados e
-  “Achado repetido” só aparece após confirmar; o filtro por possível repetição
-  mostra os achados dos pares pendentes/confirmados e mantém resultado nulo como
-  nulo;
+  igual isolado, exige direção informada nos dois lados e aceita texto parecido
+  com números diferentes; colisões de prefixo de 4 letras são sinalizadas e o
+  painel mostra as duas grafias; texto idêntico com flexão que colapsa no prefixo
+  vira candidato; unidades de medida e de tempo sozinhas não formam par; editar o
+  resultado descarta a decisão anterior; o par que compartilha dois temas aparece
+  uma vez; confirmar/rejeitar preserva os dados e “Achado repetido” só aparece
+  após confirmar; o filtro por possível repetição mostra os achados dos pares
+  pendentes/confirmados e mantém resultado nulo como nulo;
 - matriz de síntese rastreável (Issue #18): tabela por tema com **Sem tema**
   primeiro, uma linha por vínculo achado × tema, código, estudo, desfecho,
   resultado, direção, trecho-fonte e avisos; expansão com cadeia completa de
