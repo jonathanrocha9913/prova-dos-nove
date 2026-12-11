@@ -2491,13 +2491,13 @@ var Nucleo = (function () {
       });
       return [a.codigo, a.idEstudo, a.autorAno, temas.length ? temas : ['Sem tema'],
         a.desfecho, a.resultado, a.direcao, a.trecho, descreverSituacao(a.situacaoTrecho),
-        a.linha, a.localizacao, a.observacoes,
+        a.linha, a.localizacao, a.observacoes, a.medida, a.ic95, a.valorP,
         a.situacaoTrecho === 'literal' ? [] : ['sem trecho literal'], marcacoes];
     });
     var estudos = estado.estudos.map(function (e) {
       var c = e.contexto || {};
       return [e.idEstudo, e.autorAno, e.achados, c.pais, c.desenho, c.populacao,
-        c.amostra, c.intervencao, c.comparador];
+        c.amostra, c.intervencao, c.comparador, c.tempoAcompanhamento, c.riscoVies];
     });
     function contextoOpcional(chave) {
       return String(contexto[chave] == null ? '' : contexto[chave]).trim() || 'NÃO INFORMADO';
@@ -2506,9 +2506,9 @@ var Nucleo = (function () {
       contextoOpcional('metodo'), contextoOpcional('certeza'), contextoOpcional('agrupamento'),
       tabelaPrompt(['Código', 'ID do estudo', 'Estudo', 'Temas', 'Desfecho', 'Resultado',
         'Direção', 'Trecho-fonte', 'Situação do trecho', 'Linha da planilha',
-        'Localização', 'Observações', 'Avisos', 'Marcações'], achados),
+        'Localização', 'Observações', 'Medida de efeito', 'IC 95%', 'Valor de p', 'Avisos', 'Marcações'], achados),
       tabelaPrompt(['ID do estudo', 'Estudo', 'Códigos dos achados', 'País', 'Desenho',
-        'População', 'Amostra', 'Intervenção', 'Comparador'], estudos),
+        'População', 'Amostra', 'Intervenção', 'Comparador', 'Tempo de acompanhamento', 'Risco de viés'], estudos),
       String(contexto.rascunho == null ? '' : contexto.rascunho).trim() || 'NÃO FORNECIDO'];
     var indice = 0;
     // Substituição única por função: conteúdo colado não vira outro marcador nem expressão.

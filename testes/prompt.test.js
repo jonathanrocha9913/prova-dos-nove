@@ -72,3 +72,15 @@ test('conteúdo com marcadores, comandos e aspas permanece dado sem substituir a
   assert.match(texto, /Método declarado pela pesquisadora/);
   assert.equal(Nucleo.gerarPrompt(null), '');
 });
+
+test('prompt declara contexto ausente e preserva números existentes fora do texto do resultado', () => {
+  const estado = Nucleo.importarCsv('autor_ano;resultado;medida_efeito;ic95;valor_p\n' +
+    'Autor-Fictício 2026;Houve diferença entre grupos;RR: 0,7321;0,5342 a 0,9678;0,0432\n');
+  const texto = Nucleo.gerarPrompt(estado);
+  assert.match(texto, /Tempo de acompanhamento \| Risco de viés/);
+  const dadosEstudo = texto.split('CONTEXTO DOS ESTUDOS, QUANDO DISPONÍVEL\n\n')[1].split('\n')[2];
+  assert.match(dadosEstudo, /"não informado" \| "não informado"$/);
+  assert.match(texto, /RR: 0,7321/);
+  assert.match(texto, /0,5342 a 0,9678/);
+  assert.match(texto, /0,0432/);
+});

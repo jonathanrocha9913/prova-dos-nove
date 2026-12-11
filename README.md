@@ -61,7 +61,9 @@ ou “NÃO FORNECIDO”; o app não atribui certeza nem inventa dados.
 **Gerar prompt de verificação** prepara uma prévia de somente leitura, seguindo o
 modelo aprovado no Anexo A da especificação. Ela inclui todos os achados da sessão,
 mesmo com filtros ativos, com os temas atuais, trechos, situação do trecho, linha,
-localização, observações e decisões de repetição, além do contexto dos estudos.
+localização, observações, medida de efeito, IC 95%, valor de p e decisões de
+repetição, além do contexto dos estudos. Tempo de acompanhamento e risco de
+viés são declarados como não informados quando não disponíveis no estado da sessão.
 Um achado vinculado a dois temas aparece uma única vez, com ambos os vínculos.
 As tabelas usam células em notação JSON: aspas e quebras internas são representadas
 com escapes, preservando o conteúdo, e barras verticais são escapadas para não
