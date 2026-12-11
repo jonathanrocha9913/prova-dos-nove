@@ -78,6 +78,13 @@ repetido” só aparece depois da confirmação humana. A decisão aparece ao la
 botões e o par permanece na mesma posição. Pares rejeitados continuam visíveis,
 com o status “Repetição rejeitada”, para você poder rever a decisão.
 
+Na **Matriz de síntese**, a coluna **Avisos** também mostra **Possível repetição**
+ou **Achado repetido**, conforme a decisão. Use **Comparar repetições** na linha
+para abrir os dois achados lado a lado e **Confirmar** ou **Rejeitar** sem sair
+da matriz. Os avisos das linhas e o texto de **Copiar matriz** acompanham a
+decisão. Pares rejeitados continuam acessíveis pelo mesmo botão, para revisão,
+mas não recebem marcação de repetição na linha nem no texto copiado.
+
 O painel exibe no máximo **50 pares pendentes por vez**. Os pares já confirmados
 ou rejeitados continuam visíveis, na mesma posição, e não ocupam essas 50 vagas:
 confirme ou rejeite um par pendente para ver os próximos. O aviso informa quantos
@@ -190,6 +197,10 @@ mesmo quando há campos multilinha.
   vão para Sem tema) e verificar as contagens;
 - na ficha de um achado: marcar dois temas ao mesmo tempo e conferir que o
   código não muda e o achado não duplica;
+- na tela "Matriz de síntese": expandir uma linha por clique e por teclado
+  e testar **Comparar repetições**, **Confirmar** e **Rejeitar** nos pares
+  FIC-01/FIC-05 e FIC-02/FIC-07; conferir os avisos na linha e no texto copiado,
+  a ausência de marcação em FIC-03/FIC-08 e a preservação dos dados;
 - na tela "Matriz de síntese": expandir uma linha por clique e por teclado
   (`Tab` + `Enter`/`Espaço`), conferir a cadeia completa de rastreabilidade e o
   contexto do estudo, editar resultado, situação do trecho e observações (e

@@ -2293,6 +2293,7 @@ var Nucleo = (function () {
     if (!estado || !estado.achados) {
       return { grupos: [], totalAchados: 0, totalEstudos: 0, totalVinculos: 0 };
     }
+    var rotulos = rotulosRepeticao(estado);
 
     function montarLinha(chaveGrupo, nomeGrupo, a) {
       var estudo = obterEstudo(estado, a.estudoChave);
@@ -2337,7 +2338,8 @@ var Nucleo = (function () {
         emMultiplosTemas: a.temaChaves.length > 1,
         outrosTemas: outrosTemas,
         semTema: a.temaChaves.length === 0,
-        avisos: avisosDoAchado(a),
+        repeticao: rotulos[a.codigo] || null,
+        avisos: avisosDoAchado(a).concat(rotulos[a.codigo] ? [rotulos[a.codigo]] : []),
         contexto: contexto
       };
     }
@@ -2937,7 +2939,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }).join(', ');
   }
 
-  function parRepeticao(par) {
+  function parRepeticao(par, aoDecidir) {
     var bloco = el('article', 'par-repeticao');
     bloco.setAttribute('data-par', par.chave);
     bloco.appendChild(el('h4', null,
@@ -3013,6 +3015,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       botao.addEventListener('click', function () {
         estado = Nucleo.decidirRepeticao(estado, par.chave, status);
         achadoAberto = null;
+        if (aoDecidir) { aoDecidir(par.chave, acao); return; }
         renderVisao();
         // O par mantém a posição; o foco apenas devolve o controle ao botão
         // equivalente sem rolar a página para longe de onde a pessoa clicou.
@@ -3317,6 +3320,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     }
 
     var dados = Nucleo.matriz(estado);
+    var paresRepeticao = Nucleo.possiveisRepeticoes(estado);
 
     var painelTopo = el('div', 'painel');
     var barra = el('div', 'barra-matriz');
@@ -3502,23 +3506,44 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
         tr.appendChild(tdTrecho);
 
         // 6. Avisos (fiel ao modelo atual e pronto para novos avisos)
+        var paresDaLinha = paresRepeticao.filter(function (candidato) {
+          return candidato.codigoA === linha.codigo || candidato.codigoB === linha.codigo;
+        });
         var tdAvisos = document.createElement('td');
         if (linha.avisos.length === 0) {
           tdAvisos.appendChild(el('span', 'sem-resultado', 'Sem avisos'));
         } else {
           var boxAvisos = el('div', 'cel-avisos');
           var tagsAvisos = el('div', 'tags');
+          if (linha.repeticao) {
+            tagsAvisos.appendChild(el('span', linha.repeticao === 'Achado repetido'
+              ? 'tag repetido' : 'tag possivel', linha.repeticao));
+          }
           if (linha.semTrechoLiteral) { tagsAvisos.appendChild(el('span', 'tag aviso', 'Sem trecho literal')); }
           if (linha.resultadoNulo) { tagsAvisos.appendChild(el('span', 'tag nulo', 'Resultado nulo')); }
           if (linha.semTema) { tagsAvisos.appendChild(el('span', 'tag sem-tema', 'Sem tema')); }
           if (tagsAvisos.childNodes.length > 0) { boxAvisos.appendChild(tagsAvisos); }
           linha.avisos.forEach(function (msg) {
+            if (msg === linha.repeticao) { return; }
             if (msg.indexOf('Sem trecho literal (') === 0) { return; }
             if (msg.indexOf('Resultado nulo (direção neutro)') === 0) { return; }
             if (msg === 'Tema vazio: achado em Sem tema.') { return; }
             boxAvisos.appendChild(el('span', 'item-aviso', msg));
           });
           tdAvisos.appendChild(boxAvisos);
+        }
+        if (paresDaLinha.length > 0) {
+          var bComparar = el('button', 'fechar', 'Comparar repetições');
+          bComparar.type = 'button';
+          bComparar.setAttribute('aria-controls', detalheId);
+          bComparar.setAttribute('aria-expanded', aberta ? 'true' : 'false');
+          bComparar.addEventListener('click', function () {
+            linhasMatrizAbertas[linha.chaveLinha] = true;
+            renderMatriz();
+            var comparacao = document.getElementById(detalheId).querySelector('.par-repeticao');
+            if (comparacao) { comparacao.focus(); }
+          });
+          tdAvisos.appendChild(bComparar);
         }
         tr.appendChild(tdAvisos);
         tbody.appendChild(tr);
@@ -3575,6 +3600,22 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
             var ulAvisos = el('ul', 'avisos');
             linha.avisos.forEach(function (m) { ulAvisos.appendChild(el('li', null, m)); });
             det.appendChild(ulAvisos);
+          }
+
+          if (paresDaLinha.length > 0) {
+            det.appendChild(el('h4', null, 'Comparar e decidir sobre repetição'));
+            det.appendChild(el('p', 'dica', Nucleo.textoRegraRepeticao()));
+            paresDaLinha.forEach(function (candidato) {
+              var comparacao = parRepeticao(candidato, function (chave, acao) {
+                renderVisao();
+                renderMatriz();
+                var alvo = document.getElementById(detalheId).querySelector(
+                  'button[data-par="' + chave + '"][data-acao="' + acao + '"]');
+                if (alvo) { alvo.focus({ preventScroll: true }); }
+              });
+              comparacao.setAttribute('tabindex', '-1');
+              det.appendChild(comparacao);
+            });
           }
 
           var achadoReal = obterAchadoPorCodigo(linha.codigo);

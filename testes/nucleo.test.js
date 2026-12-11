@@ -1954,7 +1954,7 @@ test('matriz organiza uma tabela por tema com Sem tema primeiro e exibe todos os
   assert.equal(a01.contexto.pais, 'Brasil');
   assert.equal(a01.contexto.desenho, 'Ensaio clínico randomizado');
   assert.equal(a01.contexto.amostra, '240');
-  assert.deepEqual(a01.avisos, [], 'A01 sem avisos');
+  assert.deepEqual(a01.avisos, ['Possível repetição'], 'A01 sinaliza o par pendente');
 
   // FIC-09 tem aviso de sem trecho literal (resumo/paráfrase).
   const autogestao = m.grupos.find(g => g.nome === 'Autogestão e aceitação');
@@ -2242,6 +2242,69 @@ test('matriz(null) e exportarMatrizTexto(null) retornam saída vazia segura', ()
   assert.equal(cols.length, 12);
   assert.equal(cols[0], 'Tema');
   assert.equal(cols[11], 'Avisos');
+});
+
+test('matriz e cópia refletem as decisões de repetição sem alterar os dados', () => {
+  const estado = importar(csvFicticio);
+  const dadosAntes = JSON.stringify({ achados: estado.achados, estudos: estado.estudos, temas: estado.temas });
+  const rotulos = Object.fromEntries(['FIC-01', 'FIC-05', 'FIC-02', 'FIC-07'].map(id => [id, 'Possível repetição']));
+  function conferir() {
+    const linhas = Nucleo.matriz(estado).grupos.flatMap(grupo => grupo.linhas);
+    const exportadas = Nucleo.exportarMatrizTexto(estado).split('\n').slice(1);
+    linhas.forEach(linha => {
+      const esperado = rotulos[linha.idEstudo] || null;
+      assert.equal(linha.repeticao, esperado, linha.idEstudo);
+      const copiada = exportadas.find(texto => texto.split('\t')[1] === linha.codigo).split('\t')[11];
+      ['Possível repetição', 'Achado repetido'].forEach(rotulo => {
+        assert.equal(linha.avisos.includes(rotulo), esperado === rotulo);
+        assert.equal(copiada.includes(rotulo), esperado === rotulo);
+      });
+    });
+    assert.equal(JSON.stringify({ achados: estado.achados, estudos: estado.estudos, temas: estado.temas }), dadosAntes);
+  }
+  conferir();
+  Nucleo.decidirRepeticao(estado, 'A01|A05', 'confirmada');
+  rotulos['FIC-01'] = rotulos['FIC-05'] = 'Achado repetido';
+  conferir();
+  Nucleo.decidirRepeticao(estado, 'A02|A07', 'rejeitada');
+  delete rotulos['FIC-02'];
+  delete rotulos['FIC-07'];
+  conferir();
+  Nucleo.decidirRepeticao(estado, 'A01|A05', 'rejeitada');
+  delete rotulos['FIC-01'];
+  delete rotulos['FIC-05'];
+  conferir();
+});
+
+test('matriz mantém a marcação em múltiplos temas e acompanha a invalidação de decisões', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.vincularAchado(estado, 'A01', 'adesao medicamentosa');
+  Nucleo.decidirRepeticao(estado, 'A01|A05', 'confirmada');
+  const linhasDoAchado = () => Nucleo.matriz(estado).grupos.flatMap(grupo => grupo.linhas)
+    .filter(linha => linha.codigo === 'A01');
+  assert.equal(linhasDoAchado().length, 2);
+  assert.ok(linhasDoAchado().every(linha => linha.repeticao === 'Achado repetido'));
+  Nucleo.editarAchado(estado, 'A01', { observacoes: 'Nota fictícia de conferência' });
+  assert.ok(linhasDoAchado().every(linha => linha.repeticao === 'Achado repetido'));
+  Nucleo.editarAchado(estado, 'A01', { resultado: 'Relato fictício sobre satisfação com alimentação.' });
+  assert.ok(linhasDoAchado().every(linha => linha.repeticao === 'Possível repetição'));
+  assert.ok(linhasDoAchado().every(linha => !linha.avisos.includes('Achado repetido')));
+  assert.ok(!Nucleo.exportarMatrizTexto(estado).includes('Achado repetido'));
+});
+
+test('matriz prioriza confirmação quando o achado tem outro par pendente ou rejeitado', () => {
+  const estado = importar('id_estudo;autor_ano;resultado;tema;direcao;desfecho\n' +
+    ['E1;Estudo fictício um', 'E2;Estudo fictício dois', 'E3;Estudo fictício três']
+      .map(estudo => estudo + ';Redução da pressão arterial;Controle;a favor;Pressão arterial\n').join(''));
+  Nucleo.decidirRepeticao(estado, 'A01|A02', 'confirmada');
+  let linha = Nucleo.matriz(estado).grupos.flatMap(grupo => grupo.linhas).find(item => item.codigo === 'A01');
+  assert.equal(linha.repeticao, 'Achado repetido');
+  Nucleo.decidirRepeticao(estado, 'A01|A03', 'rejeitada');
+  linha = Nucleo.matriz(estado).grupos.flatMap(grupo => grupo.linhas).find(item => item.codigo === 'A01');
+  assert.equal(linha.repeticao, 'Achado repetido');
+  Nucleo.decidirRepeticao(estado, 'A01|A02', 'rejeitada');
+  linha = Nucleo.matriz(estado).grupos.flatMap(grupo => grupo.linhas).find(item => item.codigo === 'A01');
+  assert.equal(linha.repeticao, null);
 });
 
 test('interface da Matriz de síntese suporta expansão por teclado, rolagem horizontal e script válido', () => {
