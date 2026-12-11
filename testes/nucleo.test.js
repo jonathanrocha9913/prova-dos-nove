@@ -1695,10 +1695,23 @@ test('regra de repetição no app e no README descreve a regra real', () => {
     /situação do trecho[\s\S]*não descarta\s+a decisão/i,
     /Mover o achado de tema/i,
     /excluir um tema[\s\S]*descarta as decisões/i,
-    /nova confirmação|feita de novo/i
+    /nova confirmação|feita de novo/i,
+    /decisão aparece ao lado dos\s+botões/i,
+    /pares rejeitados continuam visíveis/i
   ].forEach((padrao) => {
     assert.match(readme, padrao, 'README documenta a regra real: ' + padrao);
   });
+});
+
+test('decisão de repetição mostra retorno junto aos botões e mantém o par no lugar', () => {
+  assert.match(html, /status-decisao/, 'interface tem retorno textual junto aos botões');
+  assert.match(html, /Decisão registrada: achado repetido\./, 'confirmar mostra retorno explícito');
+  assert.match(html, /Decisão registrada: repetição rejeitada\./, 'rejeitar mostra retorno explícito');
+  assert.match(html, /Aguardando sua decisão\./, 'par pendente indica que aguarda decisão');
+  assert.match(html, /focus\(\{ preventScroll: true \}\)/, 'foco não rola a página após a decisão');
+  assert.match(html, /\.acoes-repeticao button\[aria-pressed="true"\]/,
+    'botão ativo tem destaque visual');
+  assert.ok(!/pesos\[a\.status\]/.test(html), 'ordem dos pares não depende do status');
 });
 
 test('colisão de prefixo vira candidato e o painel mostra as duas grafias', () => {

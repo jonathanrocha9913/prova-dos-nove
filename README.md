@@ -74,7 +74,9 @@ semana/semanas, dia/dias, hora/horas) não sustentam um par sozinhas. Cada par �
 mostra os candidatos lado a lado (estudo, resultado, números, trecho e diferenças
 de contexto). **Confirmar** ou **Rejeitar** muda apenas o status; os achados,
 estudos, números e trechos não são fundidos, apagados ou alterados. “Achado
-repetido” só aparece depois da confirmação humana.
+repetido” só aparece depois da confirmação humana. A decisão aparece ao lado dos
+botões e o par permanece na mesma posição. Pares rejeitados continuam visíveis,
+com o status “Repetição rejeitada”, para você poder rever a decisão.
 
 O painel exibe no máximo **50 pares por vez**. Se houver mais candidatos,
 confirme ou rejeite os visíveis para reduzir a lista; o contador informa quantos

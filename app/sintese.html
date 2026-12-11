@@ -111,8 +111,14 @@
   table.comparacao th { background: var(--destaque-claro); }
   table.comparacao td.rotulo { font-weight: 600; background: #fafbfc; width: 9rem; }
   ul.diferencas { margin: .4rem 0; padding-left: 1.2rem; font-size: .92rem; }
-  .acoes-repeticao { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+  .acoes-repeticao { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+  .acoes-repeticao button[aria-pressed="true"] {
+    background: var(--destaque); border-color: var(--destaque); color: #fff; font-weight: 600;
+  }
   .status-repeticao { font-weight: 600; }
+  .status-decisao { font-weight: 600; }
+  .status-decisao.confirmada { color: var(--ok); }
+  .status-decisao.rejeitada { color: var(--erro); }
   .vazio {
     background: var(--painel); border: 1px dashed var(--linha); border-radius: 8px;
     padding: 1.4rem 1rem; color: var(--suave); text-align: center;
@@ -2994,14 +3000,23 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
         estado = Nucleo.decidirRepeticao(estado, par.chave, status);
         achadoAberto = null;
         renderVisao();
+        // O par mantém a posição; o foco apenas devolve o controle ao botão
+        // equivalente sem rolar a página para longe de onde a pessoa clicou.
         var alvo = document.querySelector('button[data-par="' + par.chave +
           '"][data-acao="' + acao + '"]');
-        if (alvo) { alvo.focus(); }
+        if (alvo) { alvo.focus({ preventScroll: true }); }
       });
       return botao;
     }
 
     var acoes = el('div', 'acoes-repeticao');
+    var retorno = el('span', 'status-decisao' +
+      (par.status === 'confirmada' ? ' confirmada' : (par.status === 'rejeitada' ? ' rejeitada' : '')),
+      par.status === 'confirmada' ? 'Decisão registrada: achado repetido.'
+        : (par.status === 'rejeitada' ? 'Decisão registrada: repetição rejeitada.'
+          : 'Aguardando sua decisão.'));
+    retorno.setAttribute('role', 'status');
+    acoes.appendChild(retorno);
     acoes.appendChild(botaoDecisao('Confirmar', 'confirmada', 'confirmar'));
     acoes.appendChild(botaoDecisao('Rejeitar', 'rejeitada', 'rejeitar'));
     bloco.appendChild(acoes);
@@ -3013,9 +3028,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     painel.appendChild(el('h3', null, 'Possíveis repetições entre estudos'));
     painel.appendChild(el('p', 'dica regra', Nucleo.textoRegraRepeticao()));
 
-    var pesos = { pendente: 0, confirmada: 1, rejeitada: 2 };
+    // Ordem estável por chave: confirmar ou rejeitar não faz o par mudar de
+    // lugar, para a decisão ficar visível onde a pessoa clicou.
     var pares = Nucleo.possiveisRepeticoes(estado).slice().sort(function (a, b) {
-      if (pesos[a.status] !== pesos[b.status]) { return pesos[a.status] - pesos[b.status]; }
       return a.chave < b.chave ? -1 : (a.chave > b.chave ? 1 : 0);
     });
 
