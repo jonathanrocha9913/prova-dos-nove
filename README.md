@@ -9,8 +9,8 @@ extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
 origem de cada um (estudo, linha e trecho), agrupa os achados por tema (criar,
 renomear, excluir e vincular sem perder achados), monta a **Matriz de síntese**
 rastreável por tema (com expansão por mouse e teclado, edição preservando código
-e vínculos e cópia em texto/tabulação) e prepara o terreno para as possíveis
-repetições e o prompt de verificação.
+e vínculos e cópia em texto/tabulação), sinaliza possíveis repetições entre
+estudos para confirmação humana e prepara o terreno para o prompt de verificação.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
 
 ### Como abrir o app
@@ -38,6 +38,59 @@ pacotes — os testes usam apenas a biblioteca padrão).
 ```powershell
 node --test testes/nucleo.test.js
 ```
+
+### Regra de possível repetição
+
+A marcação é **textual, transparente e offline** (sem IA e sem serviço
+externo). Dois achados só aparecem como candidatos quando:
+
+1. vêm de **estudos diferentes**;
+2. compartilham ao menos um **tema** de verdade (o grupo **Sem tema** não conta);
+3. os dois têm a **mesma direção informada** — a regra exige direção preenchida
+   nos dois lados; direção vazia não forma par e direção diferente é tratada como
+   possível divergência, não como repetição (decisão explícita para não marcar
+   como repetição o que pode ser divergência);
+4. o conteúdo do **desfecho + resultado** compartilha ao menos **2 termos
+   significativos** e similaridade de **pelo menos 25% (Jaccard)** depois de
+   remover palavras comuns, unidades de medida e de tempo e números. Textos
+   idênticos depois de normalização (maiúsculas, acentos e espaços) também são
+   candidatos quando compartilham ao menos um termo significativo, mesmo que a
+   aproximação por prefixo reduza o conteúdo a um termo.
+
+A comparação usa os **4 primeiros caracteres** de cada palavra para aproximar
+plurais e flexões (por exemplo, “tomadas” e “tomar”). Por isso ela também pode
+unir palavras diferentes (por exemplo, “pressão” e “presença”): esse falso
+positivo é esperado, o painel mostra as duas grafias normalizadas (“pressao ≈
+presenca”, sem acentos, como são comparadas) e a decisão é sempre humana. Pelo
+mesmo motivo, uma flexão que não compartilhe os 4
+primeiros caracteres pode escapar da marcação. Nesse caso, o par **não é
+marcado**, não aparece no painel e **não tem botão Confirmar/Rejeitar**; a
+conferência manual dos achados na Visão geral e na Matriz continua necessária.
+
+Números são ignorados: tema ou número igual, isoladamente, não marca repetição.
+Unidades genéricas (mmHg, mg, mL, kg, cm, mm) e de tempo (mês/meses, ano/anos,
+semana/semanas, dia/dias, hora/horas) não sustentam um par sozinhas. Cada par é
+único na sessão, mesmo quando os dois achados compartilham dois temas. O app
+mostra os candidatos lado a lado (estudo, resultado, números, trecho e diferenças
+de contexto). **Confirmar** ou **Rejeitar** muda apenas o status; os achados,
+estudos, números e trechos não são fundidos, apagados ou alterados. “Achado
+repetido” só aparece depois da confirmação humana. A decisão aparece ao lado dos
+botões e o par permanece na mesma posição. Pares rejeitados continuam visíveis,
+com o status “Repetição rejeitada”, para você poder rever a decisão.
+
+O painel exibe no máximo **50 pares pendentes por vez**. Os pares já confirmados
+ou rejeitados continuam visíveis, na mesma posição, e não ocupam essas 50 vagas:
+confirme ou rejeite um par pendente para ver os próximos. O aviso informa quantos
+pares pendentes ficaram fora da exibição.
+
+**Editar o resultado** de um achado descarta as decisões dos pares em que ele
+aparece: com o texto novo, a confirmação ou rejeição precisa ser feita de novo.
+Isso evita que um “Achado repetido” antigo reapareça sozinho se o texto voltar a
+casar. Editar somente a **situação do trecho** ou as **observações** não descarta
+a decisão, porque esses campos não entram na regra. **Mover o achado de tema**
+(vincular ou desvincular) ou **excluir um tema** também descarta as decisões dos
+pares que envolvem o achado, pois o tema faz parte da regra; o par precisa ser
+confirmado de novo.
 
 ### O que os testes cobrem
 
@@ -88,6 +141,22 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   (move para Sem tema, nunca apaga achado); vínculo de um achado a dois temas
   com o mesmo código, sem duplicar; **Sem tema** visível mesmo vazio; contagens
   por tema e totais gerais distintos (um achado em dois temas conta uma vez);
+- possível repetição (Issue #19): no conjunto fictício, só FIC-01/FIC-05 e
+  FIC-02/FIC-07 são candidatos; FIC-03/FIC-08 (direções diferentes) e
+  FIC-04/FIC-06/FIC-09/FIC-10 não são marcados; a regra rejeita tema ou número
+  igual isolado, exige direção informada nos dois lados e aceita texto parecido
+  com números diferentes; colisões de prefixo de 4 letras são sinalizadas e o
+  painel mostra as duas grafias; texto idêntico com flexão que colapsa no prefixo
+  vira candidato quando há ao menos um termo significativo em comum; unidades de
+  medida e de tempo sozinhas não formam par; editar o resultado descarta a decisão
+  anterior, mas editar situação do trecho ou observações a mantém; mover o achado
+  de tema (vincular/desvincular) e excluir o tema também descartam a decisão e
+  pedem nova confirmação; o par que compartilha dois temas aparece
+  uma vez; confirmar/rejeitar preserva os dados e “Achado repetido” só aparece
+  após confirmar; a decisão aparece ao lado dos botões, o par não muda de posição
+  e, acima de 50 pares pendentes, decidir um dos visíveis libera vaga sem esconder
+  os já decididos; o filtro por possível repetição mostra os achados dos pares
+  pendentes/confirmados e mantém resultado nulo como nulo;
 - matriz de síntese rastreável (Issue #18): tabela por tema com **Sem tema**
   primeiro, uma linha por vínculo achado × tema, código, estudo, desfecho,
   resultado, direção, trecho-fonte e avisos; expansão com cadeia completa de
@@ -112,7 +181,11 @@ mesmo quando há campos multilinha.
 - selecionar um arquivo `.xls` antigo e conferir que aparece mensagem simples
   orientando salvar como `.xlsx` ou `.csv`, sem iniciar a importação;
 - abrir a ficha de um achado e conferir a cadeia de rastreabilidade;
-- testar os filtros na tela "Visão geral";
+- testar os filtros na tela "Visão geral", inclusive o filtro por possível
+  repetição;
+- comparar FIC-01/FIC-05 e FIC-02/FIC-07 lado a lado, conferir as diferenças de
+  contexto e testar Confirmar/Rejeitar sem perder achados; conferir que
+  “Achado repetido” só aparece depois de confirmar;
 - na tela "Temas": criar um tema, renomear, excluir (confirmar que os achados
   vão para Sem tema) e verificar as contagens;
 - na ficha de um achado: marcar dois temas ao mesmo tempo e conferir que o
@@ -133,7 +206,7 @@ Registro do aceite manual fica na Issue do ticket correspondente.
 ```
 app/sintese.html          app em arquivo único (núcleo + leitor .xlsx offline + interface)
 dados/estudos-ficticios.* conjunto fictício de teste (Issue #5)
-testes/nucleo.test.js     suíte de testes automatizados (CSV, XLSX, temas e matriz)
+testes/nucleo.test.js     suíte de testes automatizados (CSV, XLSX, temas, matriz e repetição)
 docs/                     pesquisas e documentação de agentes
 GLOSSARY.md               vocabulário do domínio
 ```

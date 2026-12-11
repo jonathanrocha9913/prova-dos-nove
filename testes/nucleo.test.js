@@ -478,6 +478,8 @@ test('o núcleo exporta só o que a interface e os testes usam', () => {
     'substituirSessao', 'aplicarFiltros', 'visao', 'obterEstudo', 'descreverSituacao',
     'criarTema', 'renomearTema', 'excluirTema', 'vincularAchado', 'desvincularAchado',
     'temasDoAchado', 'avisosDoAchado', 'temasOrdenados', 'contagens',
+    'possiveisRepeticoes', 'decidirRepeticao', 'statusRepeticaoAchado',
+    'rotuloRepeticao', 'rotulosRepeticao', 'textoRegraRepeticao',
     'editarAchado', 'matriz', 'exportarMatrizTexto'
   ].forEach(nome => assert.equal(typeof Nucleo[nome], 'function', nome + ' exportada'));
   [
@@ -1489,7 +1491,428 @@ test('seletor de arquivo em app/sintese.html permite selecionar .xls para aciona
   assert.strictEqual(res.estado, sessaoAberta, 'sessão já aberta permanece intacta');
 });
 
-// --- 9. Matriz de síntese rastreável (Issue #18) ------------------------
+// --- 9. Possível repetição entre estudos (Issue #19) ----------------------
+
+test('CSV fictício marca FIC-01/FIC-05 e FIC-02/FIC-07 e não marca os demais', () => {
+  const estado = importar(csvFicticio);
+  const pares = Nucleo.possiveisRepeticoes(estado);
+
+  assert.deepEqual(pares.map(p => p.chave), ['A01|A05', 'A02|A07'],
+    'somente os dois pares esperados, na ordem dos códigos');
+  assert.equal(pares.length, 2, 'duas marcações; nenhuma marcação errada no conjunto fictício');
+
+  const codigosMarcados = new Set();
+  pares.forEach(p => {
+    codigosMarcados.add(p.codigoA);
+    codigosMarcados.add(p.codigoB);
+    assert.notEqual(p.achadoA.estudoChave, p.achadoB.estudoChave,
+      'o par é sempre de estudos diferentes');
+    assert.equal(p.status, 'pendente', 'o par nasce pendente, sem confirmação automática');
+    assert.ok(p.temas.length >= 1, 'o par compartilha ao menos um tema');
+    assert.ok(p.termosComuns.length >= 2, 'há pelo menos 2 termos significativos em comum');
+    assert.ok(p.termosComuns.every(t => !/^[0-9]+$/.test(t)),
+      'números isolados não entram como termos de comparação');
+    assert.ok(p.termosComuns.every(t => !['mmhg', 'mes', 'meses', 'ano', 'anos', 'dia', 'dias'].includes(t)),
+      'unidades de medida e de tempo não entram como termos de comparação');
+    assert.ok(p.semelhanca >= 0.25, 'similaridade textual atinge o limiar documentado');
+  });
+
+  // FIC-03/FIC-08 são um caso de possível divergência, não de repetição.
+  ['A03', 'A08', 'A04', 'A06', 'A09', 'A10'].forEach(codigo => {
+    assert.ok(!codigosMarcados.has(codigo), codigo + ' não é marcado como repetição');
+  });
+});
+
+test('regra olha o conteúdo: mesmo tema/número não basta, direção diferente não marca', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+
+  // Mesmo tema, mesma direção e o mesmo número (40%), mas conteúdo diferente: não marca.
+  const soNumeroIgual = importar(cabecalho +
+    'E1;Silva (2020);Queda de 40% na pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n' +
+    'E2;Souza (2021);Aumento de 40% no escore de conhecimento;Controle pressórico;a favor;Conhecimento sobre a doença\n');
+  assert.equal(Nucleo.possiveisRepeticoes(soNumeroIgual).length, 0,
+    'tema e número iguais, isoladamente, não confirmam repetição');
+
+  // Conteúdo textual parecido, com números diferentes: marca (números não são o critério).
+  const conteudoParecido = importar(cabecalho +
+    'E1;Silva (2020);Queda média de 6,4 mmHg na pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n' +
+    'E2;Souza (2021);Queda média de 7,3 mmHg na pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n');
+  const parecidos = Nucleo.possiveisRepeticoes(conteudoParecido);
+  assert.equal(parecidos.length, 1, 'texto parecido com números diferentes vira candidato');
+  assert.ok(parecidos[0].termosComuns.includes('pressao'), 'termos do resultado sustentam o par');
+
+  // Texto parecido, mas uma direção a favor e outra neutra: possível divergência, não repetição.
+  const direcoesDiferentes = importar(cabecalho +
+    'E1;Silva (2020);Faltas caíram de 40% para 22% com ligação;Comparecimento a consultas;a favor;Consultas perdidas\n' +
+    'E2;Souza (2021);Faltas de 31% contra 29%, sem diferença significativa;Comparecimento a consultas;neutro;Consultas perdidas\n');
+  assert.equal(Nucleo.possiveisRepeticoes(direcoesDiferentes).length, 0,
+    'direções diferentes não são tratadas como repetição');
+});
+
+test('comparação lado a lado traz estudo, resultado, números, trecho e contexto dos dois lados', () => {
+  const estado = importar(csvFicticio);
+  const par = Nucleo.possiveisRepeticoes(estado).find(p => p.chave === 'A01|A05');
+
+  ['achadoA', 'achadoB'].forEach(lado => {
+    const a = par[lado];
+    assert.ok(a.codigo && a.autorAno, lado + ' tem código e estudo');
+    assert.ok(a.resultado && a.desfecho, lado + ' tem resultado e desfecho');
+    ['medida', 'ic95', 'valorP', 'direcao', 'trecho', 'situacaoTrecho', 'linha', 'localizacao']
+      .forEach(campo => assert.ok(campo in a, lado + ' inclui ' + campo));
+  });
+  assert.ok(par.estudoA && par.estudoB, 'contexto dos dois estudos disponível');
+  assert.ok(par.diferencasContexto.length > 0, 'diferenças de contexto calculadas');
+  const camposDiferentes = par.diferencasContexto.map(d => d.campo);
+  assert.ok(camposDiferentes.includes('Amostra'), 'amostra diferente fica visível');
+  assert.ok(camposDiferentes.includes('Intervenção'), 'intervenção diferente fica visível');
+  par.diferencasContexto.forEach(d => {
+    assert.ok(d.campo && d.valorA && d.valorB, 'diferença tem campo e os dois valores');
+  });
+  // A interface usa a mesma estrutura e oferece os botões de decisão.
+  assert.match(html, /Diferenças de contexto/, 'interface mostra diferenças de contexto');
+  assert.match(html, /Confirmar/, 'interface oferece Confirmar');
+  assert.match(html, /Rejeitar/, 'interface oferece Rejeitar');
+});
+
+test('confirmar/rejeitar só muda o status e preserva achados, estudos e trechos', () => {
+  let estado = importar(csvFicticio);
+  const retrato = () => JSON.stringify({
+    achados: estado.achados,
+    estudos: estado.estudos,
+    temas: estado.temas
+  });
+  const antes = retrato();
+  const par = Nucleo.possiveisRepeticoes(estado).find(p => p.chave === 'A01|A05');
+
+  assert.equal(Nucleo.rotuloRepeticao(estado, 'A01'), 'Possível repetição',
+    'antes de confirmar, o rótulo é possível repetição');
+  assert.ok(!Nucleo.rotuloRepeticao(estado, 'A01').includes('Achado repetido'),
+    '"achado repetido" não aparece antes da confirmação');
+  assert.equal(Nucleo.rotulosRepeticao(estado)['A01'], 'Possível repetição',
+    'mapa de rótulos usado pela interface também começa em possível repetição');
+
+  estado = Nucleo.decidirRepeticao(estado, par.chave, 'confirmada');
+  assert.equal(Nucleo.statusRepeticaoAchado(estado, 'A01'), 'confirmada');
+  assert.equal(Nucleo.statusRepeticaoAchado(estado, 'A05'), 'confirmada');
+  assert.equal(Nucleo.rotuloRepeticao(estado, 'A01'), 'Achado repetido',
+    'só depois de confirmar aparece "Achado repetido"');
+  assert.equal(Nucleo.rotulosRepeticao(estado)['A01'], 'Achado repetido',
+    'mapa de rótulos da interface reflete a confirmação');
+  assert.equal(Nucleo.possiveisRepeticoes(estado).find(p => p.chave === par.chave).status,
+    'confirmada', 'a decisão fica registrada no par');
+  assert.equal(retrato(), antes, 'confirmar não funde, apaga nem altera achados, estudos ou temas');
+
+  let rejeitado = importar(csvFicticio);
+  const antesRejeitar = JSON.stringify({
+    achados: rejeitado.achados,
+    estudos: rejeitado.estudos,
+    temas: rejeitado.temas
+  });
+  const parRejeitado = Nucleo.possiveisRepeticoes(rejeitado).find(p => p.chave === 'A02|A07');
+  rejeitado = Nucleo.decidirRepeticao(rejeitado, parRejeitado.chave, 'rejeitada');
+  assert.equal(Nucleo.statusRepeticaoAchado(rejeitado, 'A02'), 'rejeitada');
+  assert.equal(Nucleo.rotuloRepeticao(rejeitado, 'A02'), null,
+    'rejeitar não transforma o achado em repetido');
+  assert.equal(JSON.stringify({
+    achados: rejeitado.achados,
+    estudos: rejeitado.estudos,
+    temas: rejeitado.temas
+  }), antesRejeitar, 'rejeitar também preserva os dados originais');
+});
+
+test('par que compartilha dois temas aparece uma vez só', () => {
+  let estado = importar(csvFicticio);
+  estado = Nucleo.criarTema(estado, 'Tema compartilhado');
+  const chaveTema = estado.temas.find(t => t.nome === 'Tema compartilhado').chave;
+  const a01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  const a05 = estado.achados.find(a => a.idEstudo === 'FIC-05');
+  estado = Nucleo.vincularAchado(estado, a01.codigo, chaveTema);
+  estado = Nucleo.vincularAchado(estado, a05.codigo, chaveTema);
+
+  const pares = Nucleo.possiveisRepeticoes(estado).filter(p => p.chave === 'A01|A05');
+  assert.equal(pares.length, 1, 'mesmo par aparece uma única vez');
+  assert.equal(pares[0].temas.length, 2, 'os dois temas em comum ficam registrados no mesmo par');
+  assert.deepEqual(pares[0].temas.map(t => t.chave).sort(),
+    ['controle pressorico', chaveTema].sort(), 'temas do par preservados');
+});
+
+test('filtro por possível repetição funciona e resultado nulo continua nulo', () => {
+  let estado = importar(csvFicticio);
+  assert.equal(Nucleo.visao(estado).visiveis, 10, 'sem filtro, todos visíveis');
+
+  estado = Nucleo.aplicarFiltros(estado, { possivelRepeticao: true });
+  let vista = Nucleo.visao(estado);
+  assert.equal(vista.visiveis, 4, 'filtro mostra os 4 achados dos 2 pares candidatos');
+  const codigos = vista.grupos.reduce((lista, g) => lista.concat(g.achados.map(a => a.codigo)), []).sort();
+  assert.deepEqual(codigos, ['A01', 'A02', 'A05', 'A07'], 'códigos dos candidatos');
+
+  // Rejeitar um par tira os dois achados do filtro; o outro par continua.
+  estado = Nucleo.decidirRepeticao(estado, 'A01|A05', 'rejeitada');
+  assert.equal(Nucleo.visao(estado).visiveis, 2, 'par rejeitado sai do filtro');
+  // Confirmar o outro par mantém os achados no filtro (agora como repetidos).
+  estado = Nucleo.decidirRepeticao(estado, 'A02|A07', 'confirmada');
+  assert.equal(Nucleo.visao(estado).visiveis, 2, 'par confirmado continua visível no filtro');
+
+  // FIC-06 continua resultado nulo, nunca benefício, com ou sem filtro.
+  const fic06 = estado.achados.find(a => a.idEstudo === 'FIC-06');
+  assert.equal(fic06.resultadoNulo, true, 'FIC-06 permanece resultado nulo');
+  assert.ok(fic06.avisos.some(m => m.includes('Resultado nulo')), 'aviso de resultado nulo mantido');
+
+  estado = Nucleo.aplicarFiltros(estado, { possivelRepeticao: false });
+  assert.equal(Nucleo.visao(estado).visiveis, 10, 'desligar o filtro restaura todos');
+});
+
+test('regra de repetição no app e no README descreve a regra real', () => {
+  const regra = Nucleo.textoRegraRepeticao();
+  assert.match(regra, /sem IA/i, 'regra diz que não usa IA');
+  assert.match(regra, /textual/i, 'regra diz que a comparação é textual');
+  assert.match(regra, /25%/, 'regra informa o limiar de similaridade');
+  assert.match(regra, /4 primeiros caracteres/i, 'regra explica a aproximação por prefixo');
+  assert.match(regra, /falsos positivos/i, 'regra admite o falso positivo do prefixo');
+  assert.match(regra, /Sem tema não conta/i, 'regra exclui Sem tema');
+  assert.match(regra, /direção vazia não forma par/i, 'regra documenta o portão de direção');
+  assert.match(regra, /unidades de medida ou tempo/i, 'regra diz que unidades não contam');
+  assert.match(regra, /par é único na sessão/i, 'regra diz que o par é único');
+  assert.match(regra, /Números, palavras comuns/i, 'regra deixa claro que número isolado não marca');
+  assert.match(regra, /decisão é sempre humana/i, 'regra preserva a confirmação humana');
+  assert.match(regra,
+    /idênticos após normalização e compartilham ao menos um termo significativo/i,
+    'regra de texto idêntico exige ao menos um termo significativo em comum');
+
+  const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+  [
+    /possível repetição/i,
+    /Jaccard/,
+    /4 primeiros caracteres/i,
+    /falsos?\s+positivos?/i,
+    /Sem tema/,
+    /direção vazia não forma par/i,
+    /unidades de medida e de tempo/i,
+    /50 pares pendentes por vez/i,
+    /idênticos depois de normalização[\s\S]*compartilham ao menos um termo significativo/i,
+    /não é\s+marcado[\s\S]*não tem botão Confirmar\/Rejeitar/i,
+    /Editar o resultado/i,
+    /situação do trecho[\s\S]*não descarta\s+a decisão/i,
+    /Mover o achado de tema/i,
+    /excluir um tema[\s\S]*descarta as decisões/i,
+    /nova confirmação|feita de novo/i,
+    /decisão aparece ao lado dos\s+botões/i,
+    /pares rejeitados continuam visíveis/i
+  ].forEach((padrao) => {
+    assert.match(readme, padrao, 'README documenta a regra real: ' + padrao);
+  });
+});
+
+test('decisão de repetição mostra retorno junto aos botões e mantém o par no lugar', () => {
+  assert.match(html, /status-decisao/, 'interface tem retorno textual junto aos botões');
+  assert.match(html, /Decisão registrada: achado repetido\./, 'confirmar mostra retorno explícito');
+  assert.match(html, /Decisão registrada: repetição rejeitada\./, 'rejeitar mostra retorno explícito');
+  assert.match(html, /Aguardando sua decisão\./, 'par pendente indica que aguarda decisão');
+  assert.match(html, /focus\(\{ preventScroll: true \}\)/, 'foco não rola a página após a decisão');
+  assert.match(html, /\.acoes-repeticao button\[aria-pressed="true"\]/,
+    'botão ativo tem destaque visual');
+  assert.match(html, /Nucleo\.paresExibidos\(pares, LIMITE_PARES_PENDENTES\)/,
+    'painel limita só os pendentes e mantém os decididos visíveis');
+});
+
+test('acima de 50 pares, decidir libera vaga sem esconder o par decidido', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  let linhas = cabecalho;
+  for (let n = 0; n < 8; n++) {
+    linhas += 'E1;Silva (2020);Queda da pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n';
+    linhas += 'E2;Souza (2021);Queda da pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n';
+  }
+
+  let estado = importar(linhas);
+  let pares = Nucleo.possiveisRepeticoes(estado);
+  assert.equal(pares.length, 64, 'conjunto fictício gera 64 pares pendentes');
+  assert.ok(pares.every(p => p.status === 'pendente'), 'todos começam pendentes');
+
+  const limite = 50;
+  let exibidos = Nucleo.paresExibidos(pares, limite);
+  assert.equal(exibidos.length, 50, 'mostra no máximo 50 pendentes');
+  const ocultos = pares.filter(p => !exibidos.includes(p));
+  assert.equal(ocultos.length, 14, 'os demais pendentes ficam fora da exibição');
+
+  const decidido = exibidos[0];
+  const indiceAntes = exibidos.indexOf(decidido);
+  estado = Nucleo.decidirRepeticao(estado, decidido.chave, 'rejeitada');
+  pares = Nucleo.possiveisRepeticoes(estado);
+  exibidos = Nucleo.paresExibidos(pares, limite);
+
+  const decididoDepois = pares.find(p => p.chave === decidido.chave);
+  assert.equal(decididoDepois.status, 'rejeitada', 'rejeitar muda só o status do par');
+  assert.equal(exibidos.indexOf(decididoDepois), indiceAntes,
+    'o par decidido permanece na mesma posição');
+  assert.ok(exibidos.some(p => p.chave === ocultos[0].chave),
+    'decidir libera vaga para o próximo pendente');
+  assert.equal(exibidos.filter(p => p.status === 'pendente').length, limite,
+    'o limite continua valendo só para pendentes');
+  assert.equal(exibidos.filter(p => p.status === 'rejeitada').length, 1,
+    'o par decidido não some da lista');
+  assert.equal(estado.achados.length, 16, 'decidir não apaga achados');
+});
+
+test('colisão de prefixo vira candidato e o painel mostra as duas grafias', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  const estado = importar(cabecalho +
+    'E1;Silva (2020);Pressão arterial sistólica elevada;Controle pressórico;a favor;Pressão arterial sistólica\n' +
+    'E2;Souza (2021);Presença de artrite sistêmica;Controle pressórico;a favor;Presença de artrite sistêmica\n');
+
+  const pares = Nucleo.possiveisRepeticoes(estado);
+  assert.equal(pares.length, 1, 'a colisão de prefixo é sinalizada como candidato');
+  const par = pares[0];
+  assert.ok(par.termosComuns.includes('pressao') && par.termosComuns.includes('sistolica'),
+    'os termos do lado A aparecem no par');
+  assert.ok(!par.achadoB.desfecho.includes('pressão') && !par.achadoB.desfecho.includes('sistólica'),
+    'o lado B não contém literalmente as palavras do lado A (falso positivo esperado)');
+
+  const detalhado = par.termosComunsDetalhados || [];
+  const pressao = detalhado.find(t => t.palavraA === 'pressao');
+  const sistolica = detalhado.find(t => t.palavraA === 'sistolica');
+  assert.equal(pressao && pressao.palavraB, 'presenca', 'painel mostra "pressão ≈ presença"');
+  assert.equal(sistolica && sistolica.palavraB, 'sistemica', 'painel mostra "sistólica ≈ sistêmica"');
+  assert.match(html, /≈/, 'interface usa o símbolo de aproximação entre as grafias');
+  assert.match(html, /textoRegraRepeticao\(\)/, 'interface exibe a regra textual');
+});
+
+test('flexão que colapsa no prefixo ainda forma par quando o texto é idêntico', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  const estado = importar(cabecalho +
+    'E1;Silva (2020);Medicação e medicamento;Uso de medicamentos;a favor;\n' +
+    'E2;Souza (2021);Medicação e medicamento;Uso de medicamentos;a favor;\n');
+
+  const pares = Nucleo.possiveisRepeticoes(estado);
+  assert.equal(pares.length, 1, 'texto idêntico não se perde quando só sobra um prefixo em comum');
+  assert.equal(pares[0].textoIdentico, true, 'o par registra que os textos são idênticos após normalização');
+  const detalhe = pares[0].termosComunsDetalhados[0];
+  assert.equal(detalhe.palavraA, 'medicacao');
+  assert.equal(detalhe.palavraB, 'medicacao',
+    'as duas linhas idênticas usam a mesma grafia; o par não se perde');
+});
+
+test('unidades de medida e de tempo sozinhas não sustentam um par', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  const estado = importar(cabecalho +
+    'E1;Silva (2020);Caiu 5 mmHg em 6 meses;Controle pressórico;a favor;Pressão arterial\n' +
+    'E2;Souza (2021);Subiu 7 mmHg em 12 meses;Controle pressórico;a favor;Escore de conhecimento\n');
+
+  assert.equal(Nucleo.possiveisRepeticoes(estado).length, 0,
+    'mmHg, meses e números não sustentam repetição quando o conteúdo é diferente');
+});
+
+test('direção vazia nos dois lados não forma par (portão explícito)', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  const estado = importar(cabecalho +
+    'E1;Silva (2020);Queda de 5 mmHg na pressão arterial;Controle pressórico;;Pressão arterial\n' +
+    'E2;Souza (2021);Queda de 5 mmHg na pressão arterial;Controle pressórico;;Pressão arterial\n');
+
+  assert.equal(Nucleo.possiveisRepeticoes(estado).length, 0,
+    'sem direção informada nos dois lados, o par não é marcado');
+});
+
+test('editar o resultado descarta a decisão e exige nova confirmação', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  let estado = importar(cabecalho +
+    'E1;Silva (2020);Caiu cinco;Controle pressórico;a favor;Dor\n' +
+    'E2;Souza (2021);Caiu cinco;Controle pressórico;a favor;Dor\n');
+
+  const par = Nucleo.possiveisRepeticoes(estado)[0];
+  estado = Nucleo.decidirRepeticao(estado, par.chave, 'confirmada');
+  const codigoB = par.codigoB;
+  assert.equal(Nucleo.rotuloRepeticao(estado, codigoB), 'Achado repetido',
+    'depois de confirmar, o achado aparece como repetido');
+
+  estado = Nucleo.editarAchado(estado, codigoB, {
+    resultado: 'Subiu sete'
+  });
+  assert.equal(estado.repeticoes[par.chave], undefined,
+    'editar descarta a decisão do par que envolve o achado');
+  assert.equal(Nucleo.rotuloRepeticao(estado, codigoB), null,
+    'com o texto novo, o achado deixa de ser repetido');
+
+  estado = Nucleo.editarAchado(estado, codigoB, {
+    resultado: 'Caiu cinco'
+  });
+  assert.ok(Nucleo.possiveisRepeticoes(estado).some(p => p.chave === par.chave),
+    'ao voltar o texto, o par volta a ser candidato');
+  assert.equal(Nucleo.rotuloRepeticao(estado, codigoB), 'Possível repetição',
+    'a confirmação antiga não reaparece sozinha');
+  const novoPar = Nucleo.possiveisRepeticoes(estado).find(p => p.chave === par.chave);
+  assert.equal(novoPar.status, 'pendente', 'o par volta pendente e pede nova decisão');
+});
+
+test('editar situação do trecho ou observações não perde a confirmação', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  let estado = importar(cabecalho +
+    'E1;Silva (2020);Caiu cinco;Controle pressórico;a favor;Dor\n' +
+    'E2;Souza (2021);Caiu cinco;Controle pressórico;a favor;Dor\n');
+
+  const par = Nucleo.possiveisRepeticoes(estado)[0];
+  estado = Nucleo.decidirRepeticao(estado, par.chave, 'confirmada');
+
+  estado = Nucleo.editarAchado(estado, par.codigoB, {
+    situacaoTrecho: 'resumo',
+    observacoes: 'Conferido na revisão'
+  });
+  assert.equal(estado.repeticoes[par.chave], 'confirmada',
+    'situação e observações não entram na regra e mantêm a decisão');
+  assert.equal(Nucleo.rotuloRepeticao(estado, par.codigoB), 'Achado repetido',
+    'o achado continua repetido depois da edição desses campos');
+
+  estado = Nucleo.editarAchado(estado, par.codigoB, { resultado: 'Outro texto' });
+  assert.equal(estado.repeticoes[par.chave], undefined,
+    'mudar o resultado continua descartando a decisão');
+});
+
+test('texto idêntico sem termo significativo em comum não forma par', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  const estado = importar(cabecalho +
+    'E1;Silva (2020);5 mmHg em 6 meses;Controle pressórico;a favor;\n' +
+    'E2;Souza (2021);5 mmHg em 6 meses;Controle pressórico;a favor;\n');
+
+  assert.equal(Nucleo.possiveisRepeticoes(estado).length, 0,
+    'texto igual só com números/unidades não basta: falta termo significativo');
+});
+
+test('mover o achado de tema descarta a decisão e pede nova confirmação', () => {
+  let estado = importar(csvFicticio);
+  const a01 = estado.achados.find(a => a.idEstudo === 'FIC-01');
+  const tema = estado.temas.find(t => t.nome === 'Controle pressórico');
+  assert.ok(tema, 'tema do par existe no conjunto fictício');
+
+  estado = Nucleo.decidirRepeticao(estado, 'A01|A05', 'confirmada');
+  assert.equal(Nucleo.rotuloRepeticao(estado, a01.codigo), 'Achado repetido');
+
+  estado = Nucleo.desvincularAchado(estado, a01.codigo, tema.chave);
+  assert.equal(estado.repeticoes['A01|A05'], undefined,
+    'desvincular o tema descarta a decisão do par');
+  assert.ok(!Nucleo.possiveisRepeticoes(estado).some(p => p.chave === 'A01|A05'),
+    'sem o tema em comum, o par deixa de ser candidato');
+
+  estado = Nucleo.vincularAchado(estado, a01.codigo, tema.chave);
+  const par = Nucleo.possiveisRepeticoes(estado).find(p => p.chave === 'A01|A05');
+  assert.ok(par, 'revincular o tema traz o par de volta');
+  assert.equal(par.status, 'pendente', 'o par volta pendente, não confirmado');
+  assert.equal(Nucleo.rotuloRepeticao(estado, a01.codigo), 'Possível repetição',
+    'a confirmação antiga não reaparece sozinha');
+});
+
+test('excluir tema descarta as decisões dos pares do achado', () => {
+  let estado = importar(csvFicticio);
+  const tema = estado.temas.find(t => t.nome === 'Controle pressórico');
+  estado = Nucleo.decidirRepeticao(estado, 'A01|A05', 'confirmada');
+
+  estado = Nucleo.excluirTema(estado, tema.chave);
+  assert.equal(estado.repeticoes['A01|A05'], undefined,
+    'excluir o tema descarta a decisão dos pares que envolvem os achados');
+  assert.ok(!Nucleo.possiveisRepeticoes(estado).some(p => p.chave === 'A01|A05'),
+    'o par some quando o tema deixa de existir');
+  assert.equal(Nucleo.rotuloRepeticao(estado, 'A01'), null,
+    'o achado deixa de aparecer como repetido');
+});
+
+// --- 10. Matriz de síntese rastreável (Issue #18) -----------------------
 
 test('matriz organiza uma tabela por tema com Sem tema primeiro e exibe todos os campos esperados', () => {
   const estado = importar(csvFicticio);
