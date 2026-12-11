@@ -3015,7 +3015,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       par.status === 'confirmada' ? 'Decisão registrada: achado repetido.'
         : (par.status === 'rejeitada' ? 'Decisão registrada: repetição rejeitada.'
           : 'Aguardando sua decisão.'));
-    retorno.setAttribute('role', 'status');
+    // Só anuncia a mudança depois de uma decisão; pares pendentes não devem
+    // gerar uma enxurrada de anúncios ao abrir a tela.
+    if (par.status !== 'pendente') { retorno.setAttribute('role', 'status'); }
     acoes.appendChild(retorno);
     acoes.appendChild(botaoDecisao('Confirmar', 'confirmada', 'confirmar'));
     acoes.appendChild(botaoDecisao('Rejeitar', 'rejeitada', 'rejeitar'));
