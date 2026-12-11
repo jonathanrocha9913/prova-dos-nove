@@ -2147,6 +2147,19 @@ var Nucleo = (function () {
     return pares;
   }
 
+  // Janela de exibição: os pares já decididos continuam visíveis e não ocupam
+  // as vagas dos pendentes. Só os primeiros `limite` pendentes aparecem por
+  // vez, para decidir liberar espaço aos demais sem mudar a posição dos pares.
+  function paresExibidos(pares, limite) {
+    var maximo = limite > 0 ? limite : 0;
+    var pendentesVistos = 0;
+    return pares.filter(function (par) {
+      if (par.status !== 'pendente') { return true; }
+      pendentesVistos += 1;
+      return pendentesVistos <= maximo;
+    });
+  }
+
   // Confirmar ou rejeitar só grava o status do par. Nenhum achado, estudo,
   // número ou trecho é fundido, apagado ou alterado.
   function decidirRepeticao(estado, chave, status) {
@@ -2438,6 +2451,7 @@ var Nucleo = (function () {
     temasOrdenados: temasOrdenados,
     contagens: contagens,
     possiveisRepeticoes: possiveisRepeticoes,
+    paresExibidos: paresExibidos,
     decidirRepeticao: decidirRepeticao,
     statusRepeticaoAchado: statusRepeticaoAchado,
     rotuloRepeticao: rotuloRepeticao,
@@ -3030,11 +3044,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     painel.appendChild(el('h3', null, 'Possíveis repetições entre estudos'));
     painel.appendChild(el('p', 'dica regra', Nucleo.textoRegraRepeticao()));
 
-    // Ordem estável por chave: confirmar ou rejeitar não faz o par mudar de
-    // lugar, para a decisão ficar visível onde a pessoa clicou.
-    var pares = Nucleo.possiveisRepeticoes(estado).slice().sort(function (a, b) {
-      return a.chave < b.chave ? -1 : (a.chave > b.chave ? 1 : 0);
-    });
+    // `possiveisRepeticoes` já devolve os pares em ordem estável por chave:
+    // confirmar ou rejeitar não faz o par mudar de lugar.
+    var pares = Nucleo.possiveisRepeticoes(estado);
 
     if (pares.length === 0) {
       painel.appendChild(el('p', 'sem-resultado',
@@ -3042,21 +3054,24 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       return painel;
     }
 
-    var pendentes = pares.filter(function (p) { return p.status === 'pendente'; }).length;
-    var confirmados = pares.filter(function (p) { return p.status === 'confirmada'; }).length;
-    var rejeitados = pares.filter(function (p) { return p.status === 'rejeitada'; }).length;
+    var quantidadePendentes = pares.filter(function (p) { return p.status === 'pendente'; }).length;
+    var quantidadeConfirmados = pares.filter(function (p) { return p.status === 'confirmada'; }).length;
+    var quantidadeRejeitados = pares.filter(function (p) { return p.status === 'rejeitada'; }).length;
     painel.appendChild(el('p', 'dica',
-      pendentes + ' pendente(s), ' + confirmados + ' confirmado(s), ' + rejeitados +
-      ' rejeitado(s). Confirmar ou rejeitar não funde, apaga nem altera achados.'));
+      quantidadePendentes + ' pendente(s), ' + quantidadeConfirmados + ' confirmado(s), ' +
+      quantidadeRejeitados + ' rejeitado(s). Confirmar ou rejeitar não funde, apaga nem altera achados.'));
 
     // Limite de exibição: evita montar milhares de tabelas quando muitas linhas
-    // compartilham o mesmo tema. A regra continua calculando todos os pares.
-    var LIMITE_PARES_EXIBIDOS = 50;
-    var exibidos = pares.slice(0, LIMITE_PARES_EXIBIDOS);
-    if (pares.length > exibidos.length) {
+    // compartilham o mesmo tema. Os pares já decididos continuam visíveis e não
+    // contam nesse limite; a regra continua calculando todos os pares.
+    var LIMITE_PARES_PENDENTES = 50;
+    var exibidos = Nucleo.paresExibidos(pares, LIMITE_PARES_PENDENTES);
+    var pendentesOcultos = quantidadePendentes -
+      Math.min(quantidadePendentes, LIMITE_PARES_PENDENTES);
+    if (pendentesOcultos > 0) {
       painel.appendChild(el('p', 'dica',
-        'Mostrando os primeiros ' + exibidos.length + ' de ' + pares.length +
-        ' pares candidatos. Refine os temas ou rejeite os pares já conferidos para ver os demais.'));
+        'Mostrando os primeiros ' + LIMITE_PARES_PENDENTES + ' de ' + quantidadePendentes +
+        ' pares pendentes; os já decididos continuam visíveis. Confirme ou rejeite um par pendente para ver os próximos.'));
     }
     exibidos.forEach(function (par) { painel.appendChild(parRepeticao(par)); });
     return painel;

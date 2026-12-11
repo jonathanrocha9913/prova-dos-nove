@@ -1688,7 +1688,7 @@ test('regra de repetição no app e no README descreve a regra real', () => {
     /Sem tema/,
     /direção vazia não forma par/i,
     /unidades de medida e de tempo/i,
-    /50 pares por vez/i,
+    /50 pares pendentes por vez/i,
     /idênticos depois de normalização[\s\S]*compartilham ao menos um termo significativo/i,
     /não é\s+marcado[\s\S]*não tem botão Confirmar\/Rejeitar/i,
     /Editar o resultado/i,
@@ -1711,7 +1711,46 @@ test('decisão de repetição mostra retorno junto aos botões e mantém o par n
   assert.match(html, /focus\(\{ preventScroll: true \}\)/, 'foco não rola a página após a decisão');
   assert.match(html, /\.acoes-repeticao button\[aria-pressed="true"\]/,
     'botão ativo tem destaque visual');
-  assert.ok(!/pesos\[a\.status\]/.test(html), 'ordem dos pares não depende do status');
+  assert.match(html, /Nucleo\.paresExibidos\(pares, LIMITE_PARES_PENDENTES\)/,
+    'painel limita só os pendentes e mantém os decididos visíveis');
+});
+
+test('acima de 50 pares, decidir libera vaga sem esconder o par decidido', () => {
+  const cabecalho = 'id_estudo;autor_ano;resultado;tema;direcao;desfecho\n';
+  let linhas = cabecalho;
+  for (let n = 0; n < 8; n++) {
+    linhas += 'E1;Silva (2020);Queda da pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n';
+    linhas += 'E2;Souza (2021);Queda da pressão arterial sistólica;Controle pressórico;a favor;Pressão arterial sistólica\n';
+  }
+
+  let estado = importar(linhas);
+  let pares = Nucleo.possiveisRepeticoes(estado);
+  assert.equal(pares.length, 64, 'conjunto fictício gera 64 pares pendentes');
+  assert.ok(pares.every(p => p.status === 'pendente'), 'todos começam pendentes');
+
+  const limite = 50;
+  let exibidos = Nucleo.paresExibidos(pares, limite);
+  assert.equal(exibidos.length, 50, 'mostra no máximo 50 pendentes');
+  const ocultos = pares.filter(p => !exibidos.includes(p));
+  assert.equal(ocultos.length, 14, 'os demais pendentes ficam fora da exibição');
+
+  const decidido = exibidos[0];
+  const indiceAntes = exibidos.indexOf(decidido);
+  estado = Nucleo.decidirRepeticao(estado, decidido.chave, 'rejeitada');
+  pares = Nucleo.possiveisRepeticoes(estado);
+  exibidos = Nucleo.paresExibidos(pares, limite);
+
+  const decididoDepois = pares.find(p => p.chave === decidido.chave);
+  assert.equal(decididoDepois.status, 'rejeitada', 'rejeitar muda só o status do par');
+  assert.equal(exibidos.indexOf(decididoDepois), indiceAntes,
+    'o par decidido permanece na mesma posição');
+  assert.ok(exibidos.some(p => p.chave === ocultos[0].chave),
+    'decidir libera vaga para o próximo pendente');
+  assert.equal(exibidos.filter(p => p.status === 'pendente').length, limite,
+    'o limite continua valendo só para pendentes');
+  assert.equal(exibidos.filter(p => p.status === 'rejeitada').length, 1,
+    'o par decidido não some da lista');
+  assert.equal(estado.achados.length, 16, 'decidir não apaga achados');
 });
 
 test('colisão de prefixo vira candidato e o painel mostra as duas grafias', () => {

@@ -78,9 +78,10 @@ repetido” só aparece depois da confirmação humana. A decisão aparece ao la
 botões e o par permanece na mesma posição. Pares rejeitados continuam visíveis,
 com o status “Repetição rejeitada”, para você poder rever a decisão.
 
-O painel exibe no máximo **50 pares por vez**. Se houver mais candidatos,
-confirme ou rejeite os visíveis para reduzir a lista; o contador informa quantos
-pares ficaram fora da exibição.
+O painel exibe no máximo **50 pares pendentes por vez**. Os pares já confirmados
+ou rejeitados continuam visíveis, na mesma posição, e não ocupam essas 50 vagas:
+confirme ou rejeite um par pendente para ver os próximos. O aviso informa quantos
+pares pendentes ficaram fora da exibição.
 
 **Editar o resultado** de um achado descarta as decisões dos pares em que ele
 aparece: com o texto novo, a confirmação ou rejeição precisa ser feita de novo.
@@ -152,7 +153,9 @@ A suíte `testes/nucleo.test.js` exercita o núcleo da sessão (arquivo + ajuste
   de tema (vincular/desvincular) e excluir o tema também descartam a decisão e
   pedem nova confirmação; o par que compartilha dois temas aparece
   uma vez; confirmar/rejeitar preserva os dados e “Achado repetido” só aparece
-  após confirmar; o filtro por possível repetição mostra os achados dos pares
+  após confirmar; a decisão aparece ao lado dos botões, o par não muda de posição
+  e, acima de 50 pares pendentes, decidir um dos visíveis libera vaga sem esconder
+  os já decididos; o filtro por possível repetição mostra os achados dos pares
   pendentes/confirmados e mantém resultado nulo como nulo;
 - matriz de síntese rastreável (Issue #18): tabela por tema com **Sem tema**
   primeiro, uma linha por vínculo achado × tema, código, estudo, desfecho,
