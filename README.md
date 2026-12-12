@@ -47,6 +47,19 @@ Para executá-los também, informe o caminho de Chrome/Chromium instalado. No ma
 SINTESE_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' node --test testes/*.test.js
 ```
 
+No Windows/PowerShell, com Google Chrome instalado no caminho padrão:
+
+```powershell
+$env:SINTESE_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+node --test testes/*.test.js
+```
+
+Se estiver em outra pasta, ajuste o caminho para o executável do seu navegador.
+Não é necessário instalar outro navegador nem pacotes para abrir o app. A variável
+acima serve somente para executar os testes automatizados do navegador.
+Não há configuração de análise estática (lint) nem integração contínua (CI)
+neste repositório; portanto, essas verificações não estão sendo presumidas.
+
 A conferência do navegador abre um perfil temporário isolado, sem usar seu perfil
 pessoal, e importa somente o CSV fictício. Ela usa o protocolo local do navegador
 por pipes (sem servidor, rede, pacotes ou biblioteca de automação).
@@ -234,6 +247,16 @@ mesmo quando há campos multilinha.
 
 ### Aceite manual (não coberto por teste automático)
 
+Os testes em Chrome/Chromium percorrem as cinco telas com arquivo local,
+verificam rótulos, ativação das telas por teclado, foco, avisos permanentes,
+comparação dos dois pares fictícios, tema longo e renomeação em 390 px e notebook.
+Também importam 300 linhas sintéticas, conferem as contagens, navegam nas cinco
+telas nas duas larguras e verificam HTML/instruções maliciosas como texto na
+Visão geral, matriz e prompt. O tempo de importação é informado no resultado,
+sem impor um limite universal para computadores diferentes.
+Essas verificações não substituem seu uso real, a avaliação visual de contraste,
+a conferência com leitor de tela ou a experimentação do prompt em outro chat.
+
 - Abrir `sintese.html` com duplo clique e percorrer as 5 telas;
 - importar o CSV e uma versão `.xlsx` equivalente pelo seletor de arquivo, com a
   internet desligada (ou aba Network do navegador aberta), conferindo que nenhuma
@@ -269,6 +292,34 @@ mesmo quando há campos multilinha.
   conferir as checagens; essa etapa humana não é feita pela suíte automática.
 
 Registro do aceite manual fica na Issue do ticket correspondente.
+
+#### Fechamento dos oito itens da #6 (Issue #21)
+
+O aceite é da pessoa que usa o app, não do agente. Use apenas
+**dados fictícios** e registre o resultado na #21, com referência à #6:
+
+1. Importe `dados/estudos-ficticios.csv`: confira 10 achados, 10 estudos e
+   quatro avisos; nenhuma linha pode sumir sem aviso.
+2. Confira os temas e **Sem tema**: FIC-10/A10 deve continuar visível.
+3. Abra os achados e confira estudo, linha e trecho-fonte; FIC-09/A09
+   permanece com o aviso **Sem trecho literal**.
+4. Compare A01/A05 e A02/A07. Confirme ou rejeite após conferir o conteúdo;
+   **Achado repetido** exige sua confirmação. Registre eventuais marcações
+   erradas (no máximo duas, conforme a #6).
+5. Gere o prompt e copie, ou use seleção manual quando a cópia for bloqueada.
+6. Abra o HTML por duplo clique e use-o localmente, inclusive sem internet.
+7. Cole o prompt **fictício** no ChatGPT/Claude, sem reescrever suas instruções.
+   Confira trechos rastreáveis, a possível divergência FIC-03/FIC-08 e as
+   repetições plantadas. Para avaliar afirmações da síntese, inclua um rascunho
+   fictício: sem rascunho, o prompt só permite conferir os achados.
+8. Cronometre a montagem dos mesmos três temas pelo método anterior e pelo app.
+   Registre os dois tempos, quantas repetições percebeu em cada método e uma
+   impressão de três frases. Não use o tempo do teste automático como se fosse
+   seu tempo de trabalho.
+
+Registre cada item como **confirmado pela pessoa**, **falhou** ou **pendente**.
+Passar nos testes técnicos não autoriza marcar os oito itens como aceitos nem
+fechar a #21 enquanto faltarem a experiência em outro chat e a comparação humana.
 
 ## Estrutura
 
