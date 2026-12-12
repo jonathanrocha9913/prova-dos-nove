@@ -23,7 +23,7 @@ test('prompt mantém o modelo aprovado e inclui todos os achados com origem e av
   assert.match(prompt, /NÃO FORNECIDO/);
   assert.doesNotMatch(prompt, /\{TABELA COM|\{TEXTO_DA_SÍNTESE|\{PERGUNTA_OU_OBJETIVO/);
   // Fonte independente: modelo aprovado no Anexo A da especificação, sem dados.
-  const modelo = fs.readFileSync(path.join(__dirname, 'fixtures/prompt-aprovado.txt'), 'utf8');
+  const modelo = fs.readFileSync(path.join(__dirname, 'fixtures/prompt-aprovado.txt'), 'utf8').replace(/\r\n/g, '\n');
   let cursor = 0;
   for (const trecho of modelo.split(/\{[^}]*\}/g)) {
     const posicao = prompt.indexOf(trecho, cursor);

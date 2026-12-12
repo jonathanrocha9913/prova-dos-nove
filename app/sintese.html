@@ -14,6 +14,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 0 0 4rem 0; background: var(--fundo); color: var(--texto);
+    overflow-wrap: anywhere;
     font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   }
   header.topo {
@@ -143,7 +144,8 @@
   .item-tema:last-child { border-bottom: none; }
   .item-tema .nome-tema { font-weight: 600; }
   .item-tema .contagem-tema { color: var(--suave); font-size: .9rem; }
-  .acoes-tema { margin-left: auto; display: inline-flex; gap: .4rem; }
+  .item-tema > * { min-width: 0; }
+  .acoes-tema { margin-left: auto; display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: .4rem; }
   button.mini {
     font: inherit; font-size: .85rem; padding: .2rem .6rem; border-radius: 6px;
     border: 1px solid var(--linha); background: #fff; cursor: pointer;
@@ -151,7 +153,7 @@
   button.mini:hover { border-color: var(--destaque); }
   .acoes-tema input[type="text"] {
     font: inherit; font-size: .9rem; padding: .25rem .5rem;
-    border: 1px solid var(--linha); border-radius: 6px; max-width: 14rem;
+    border: 1px solid var(--linha); border-radius: 6px; width: 14rem; max-width: 100%; min-width: 0;
   }
   .vinculos {
     border: 1px solid var(--linha); border-radius: 6px;
@@ -232,6 +234,7 @@
   .form-edicao textarea { min-height: 4.5rem; resize: vertical; }
   .erro-inline { color: var(--erro); font-size: .9rem; margin: .35rem 0; font-weight: 600; }
   :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+  section.tela h2, input, textarea, select, button, [tabindex] { scroll-margin-top: 8rem; }
   @media (max-width: 480px) {
     .ficha dl, .detalhe-matriz dl { grid-template-columns: minmax(0, 1fr); }
     .ficha dt, .detalhe-matriz dt { margin-top: .4rem; }
@@ -263,7 +266,8 @@
   verdadeiramente anonimizados. Nunca dados identificáveis de pacientes, estudantes ou participantes.
   O app roda no seu computador, em um único arquivo que abre no navegador. Ele não envia nada para a
   internet e não guarda a planilha: ao fechar a página, o conteúdo carregado some. O único momento em que
-  o texto sai do seu computador é quando você cola o prompt no ChatGPT ou Claude.
+  o texto sai do seu computador é quando você cola o prompt no ChatGPT ou Claude — por isso a planilha
+  deve conter apenas dados de artigos publicados, nunca dados de pacientes ou participantes.
 </p>
 <p class="aviso clinico">
   <strong>Não é ferramenta clínica validada.</strong> O app apoia a organização e a conferência da síntese;
@@ -2806,6 +2810,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
       if (nome === '') {
         avisoTemas = 'Digite um nome para o tema.';
         renderTemas();
+        document.getElementById('novo-tema').focus();
         return;
       }
       var antes = estado.temas.length;
@@ -3119,6 +3124,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = Nucleo; 
     bloco.appendChild(meta);
 
     var rolagem = el('div', 'comparacao-rolagem');
+    rolagem.setAttribute('tabindex', '0');
+    rolagem.setAttribute('role', 'region');
+    rolagem.setAttribute('aria-label', 'Comparação de ' + par.codigoA + ' e ' + par.codigoB + ' — use as setas para rolar');
     var tabela = el('table', 'comparacao');
     var thead = el('thead');
     var trCabecalho = el('tr');
