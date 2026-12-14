@@ -8,37 +8,37 @@
 
 ## 1. Problema e objetivo
 
-Na síntese de uma revisão sistemática, a pesquisadora já tem a planilha de extração pronta, com uma linha por estudo. Para escrever, precisa agrupar achados por tema, manter visíveis o estudo e o trecho de origem e perceber repetições entre estudos com palavras diferentes. Hoje isso é manual, lento e sem método de conferência.
+Na síntese de uma revisão sistemática, a pesquisadora já tem a planilha de extração pronta, com uma linha por estudo. Para escrever, precisa agrupar achados por tema, manter visíveis o estudo e o trecho de origem e perceber repetições com palavras diferentes — hoje isso é manual, lento e sem método de conferência.
 
-O objetivo foi criar um app local, em um único arquivo que abre no navegador, para chegar a uma síntese rastreável e conferida sem perder achados e sem depender de memória. O app não é ferramenta clínica validada: ele apoia a organização e a conferência, não julga a qualidade dos estudos nem substitui a revisão humana (Issue #13).
+O objetivo foi criar um app local, em um único arquivo no navegador, para chegar a uma síntese rastreável e conferida sem perder achados (Issue #13). O app não é ferramenta clínica validada: apoia a organização e a conferência, não julga estudos nem substitui a revisão humana.
 
-A Issue #6 definiu os critérios de sucesso. Seis eram obrigatórios: importação sem perda silenciosa; todo achado com destino visível; estudo e trecho-fonte visíveis; os dois pares de repetição plantados marcados, com no máximo duas marcações erradas; prompt copiável; e uso local com dados fictícios. Dois exigiam evidência de uso: colar o prompt no ChatGPT/Claude e comparar três temas com cronômetro. Quatro ficaram como “bom o suficiente”: ajustar tema, corrigir texto, ver estudos por tema e copiar ou exportar a matriz.
+A Issue #6 definiu 12 critérios: seis obrigatórios (importação sem perda silenciosa; todo achado com destino; estudo e trecho-fonte visíveis; dois pares de repetição marcados com até duas marcações erradas; prompt copiável; uso local com dados fictícios), dois de evidência de uso (prompt no ChatGPT/Claude; comparação cronometrada de três temas) e quatro “bom o suficiente” (ajustar tema, corrigir texto, ver estudos por tema e copiar ou exportar a matriz).
 
 ## 2. Escopo entregue
 
-O MVP (versão mínima do produto) foi entregue em cinco telas, navegáveis em qualquer ordem depois da importação: **Importar planilha** (CSV e `.xlsx`, resumo e avisos); **Visão geral** (cartões, ficha com rastreabilidade e filtros); **Temas** (criar, renomear, excluir e vincular sem perder achados, com “Sem tema” sempre visível); **Matriz de síntese** (tabela por tema, expansão da rastreabilidade e cópia em texto); e **Prompt** (texto de instruções para a IA, com o modelo aprovado, contexto e rascunho opcionais, cópia manual e download em `.txt`).
+O MVP (versão mínima do produto) tem cinco telas, em qualquer ordem após a importação: **Importar planilha** (CSV e `.xlsx`, resumo e avisos); **Visão geral** (cartões, rastreabilidade e filtros); **Temas** (criar, renomear, excluir e vincular sem perder achados, com “Sem tema” visível); **Matriz de síntese** (tabela por tema, rastreabilidade e cópia em texto); e **Prompt** (instruções para a IA, contexto e rascunho opcionais, cópia manual e download em `.txt`).
 
-O conjunto fictício de teste foi entregue no PR #12: 10 estudos, uma linha por estudo, 18 colunas e casos plantados (dois pares de repetição, uma possível divergência, um achado sem trecho literal, uma linha sem tema e um resultado nulo).
+O conjunto fictício veio no PR #12: 10 estudos, 18 colunas e casos plantados (dois pares de repetição, uma possível divergência, um achado sem trecho literal, uma linha sem tema e um resultado nulo).
 
-Ficaram fora do escopo (Issue #13): busca e triagem; extração; meta-análise e cálculo de efeito; referências e bibliografia; leitura de PDFs; escrita automática; multiusuário, contas e nuvem; IA dentro do app para temas, repetição ou contradições; histórico e exportação para Word; `.xls` antigo, macros e outras abas; e uso como ferramenta clínica validada.
+Fora do escopo (Issue #13): busca e triagem; extração; meta-análise; referências; leitura de PDFs; escrita automática; multiusuário, contas e nuvem; IA dentro do app para temas, repetição ou contradições; histórico e exportação para Word; `.xls` antigo, macros e outras abas; e uso clínico validado.
 
-As oito fatias da especificação foram concluídas. Os PRs #22–#27 e #29–#32 foram integrados à `main` entre 09 e 12/12/2026, e a Issue #21 foi encerrada com a integração do PR #32, após o aceite final. O commit de integração do fechamento é `556acf0`.
+As nove fatias (01 a 09, Issues #14–#21 e #28) foram concluídas. Os PRs #22–#27 e #29–#32 foram integrados à `main` entre 09 e 12/12/2026, e a Issue #21 foi encerrada com o PR #32, após o aceite final; o commit de integração é `556acf0`.
 
 ## 3. Arquitetura
 
-O app é um único arquivo HTML (`app/sintese.html`): uma página com HTML, CSS e JavaScript juntos, sem servidor, instalação, conta, build (etapa de montagem), biblioteca externa, CDN (servidor externo de arquivos) ou chamada de rede. A leitura de `.xlsx` usa um leitor dos formatos internos do Excel (ZIP e XML) escrito no próprio arquivo.
+O app é um único arquivo HTML (`app/sintese.html`), com HTML, CSS e JavaScript juntos: sem servidor, instalação, conta, build (etapa de montagem), biblioteca externa, CDN (servidor externo de arquivos) ou chamada de rede. A leitura de `.xlsx` usa um leitor dos formatos internos do Excel (ZIP e XML) escrito no próprio arquivo.
 
-O código tem duas partes: o **núcleo da sessão**, com importação, estado, temas, contagens, repetição, matriz e geração do prompt, exposto como objeto `Nucleo` entre marcadores; e a **interface**, que navega entre as cinco telas, mostra formulários, cartões, tabelas e avisos e chama o núcleo. O fluxo é: arquivo escolhido → leitura e normalização → estado só em memória → telas e prompt. Ao fechar ou recarregar, o conteúdo some. Nada é gravado automaticamente nos mecanismos de armazenamento do navegador (`localStorage`, `sessionStorage`, cookies, IndexedDB) nem em arquivo; o download do prompt em `.txt` é uma ação explícita. Células são mostradas como texto, nunca como HTML executável; o app não insere HTML, não executa código nem faz chamadas de rede (`innerHTML`, `eval`, `fetch`, `XMLHttpRequest`, `WebSocket`).
+O código tem duas partes: o **núcleo da sessão** (importação, estado, temas, contagens, repetição, matriz e prompt), exposto como objeto `Nucleo` entre marcadores; e a **interface** (telas, formulários, tabelas e avisos), que chama o núcleo. O fluxo é: arquivo → leitura → estado só em memória → telas e prompt. Ao fechar ou recarregar, tudo some: nada é gravado no navegador (`localStorage`, `sessionStorage`, cookies, IndexedDB) nem em arquivo; o download do prompt é ação explícita. Células aparecem como texto, nunca como HTML executável; o app não usa `innerHTML`, `eval`, `fetch`, `XMLHttpRequest` nem `WebSocket`.
 
-Os testes não dependem de pacotes externos: `testes/nucleo.test.js` extrai o bloco do núcleo do HTML e o executa em Node.js (JavaScript fora do navegador) com `new Function`; `testes/prompt.test.js` confere o modelo aprovado; `testes/prompt-navegador.test.js` abre o arquivo no Chrome por um canal local. Os testes de navegador são opcionais e só rodam com `SINTESE_CHROME` apontando para um Chrome/Chromium.
+Os testes não usam pacotes externos: `testes/nucleo.test.js` extrai o núcleo do HTML e o executa em Node.js (JavaScript fora do navegador) com `new Function`; `testes/prompt.test.js` confere o modelo aprovado; `testes/prompt-navegador.test.js` abre o arquivo no Chrome por um canal local e só roda com `SINTESE_CHROME` apontando para Chrome/Chromium.
 
 ## 4. Dados
 
-Todos os exemplos e testes usam o conjunto fictício `dados/estudos-ficticios.csv`, com 10 estudos e 10 achados; autores, números, páginas e trechos são inventados, sem dados identificáveis de pacientes, estudantes ou participantes. Na importação, a Issue #21 registra 10 achados, 10 estudos, 18 colunas reconhecidas, nenhuma linha vazia e quatro avisos, entre eles FIC-09 (sem trecho literal) e FIC-10 (tema vazio → “Sem tema”).
+Todos os exemplos e testes usam o conjunto fictício `dados/estudos-ficticios.csv`: 10 estudos e 10 achados, com autores, números, páginas e trechos inventados, sem dados identificáveis. A Issue #21 registra na importação 10 achados, 10 estudos, 18 colunas, nenhuma linha vazia e quatro avisos, entre eles FIC-09 (sem trecho literal) e FIC-10 (tema vazio → “Sem tema”).
 
-A leitura aceita CSV em UTF-8 (texto que preserva acentos, com ou sem BOM) ou, quando o arquivo não é UTF-8 válido, Windows-1252 (codificação do Excel em português), separador `;` ou `,`, campos entre aspas com quebra de linha e cabeçalhos tolerantes a maiúsculas, acentos e espaços. No `.xlsx`, só a primeira aba é lida, fórmulas usam o valor exibido e macros (comandos automáticos) não rodam; `.xls` é recusado com orientação para salvar como `.xlsx` ou `.csv`.
+A leitura aceita CSV em UTF-8 (texto com acentos, com ou sem BOM) ou Windows-1252 (codificação do Excel em português), separador `;` ou `,`, campos entre aspas e cabeçalhos tolerantes a maiúsculas, acentos e espaços. No `.xlsx`, só a primeira aba é lida, fórmulas usam o valor exibido e macros não rodam; `.xls` é recusado com orientação para salvar como `.xlsx` ou `.csv`.
 
-A privacidade é regra do projeto: o app não envia nem guarda a planilha; o único momento em que o texto sai do computador é quando a pesquisadora copia o prompt e cola no ChatGPT/Claude. O app exibe a frase oficial de privacidade e o aviso de que não é ferramenta clínica validada. Os documentos de teste enviados por uma integrante não foram publicados; uma planilha com acentos corrompidos foi preservada e o problema não foi atribuído ao app (Issue #21).
+Privacidade é regra do projeto: o app não envia nem guarda a planilha; o texto só sai do computador quando a pesquisadora copia o prompt. O app exibe a frase oficial de privacidade e o aviso de que não é ferramenta clínica validada. Os quatro arquivos de teste enviados por uma integrante não foram publicados; uma planilha com acentos corrompidos foi preservada (Issue #21).
 
 ## 5. Decisões de projeto
 
@@ -54,7 +54,7 @@ A privacidade é regra do projeto: o app não envia nem guarda a planilha; o ún
 
 A verificação combinou testes automatizados, revisão independente e aceite manual com o conjunto fictício.
 
-**Testes.** A suíte cresceu a cada fatia. Os números são os registrados em cada PR; não foram recalculados.
+**Testes.** A suíte cresceu ao longo das fatias; os números são os registrados em cada PR, não recalculados.
 
 | PR | #22 | #23 | #24 | #25 | #26 | #27 | #29 | #30 | #31 | #32 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -64,24 +64,24 @@ A verificação combinou testes automatizados, revisão independente e aceite ma
 
 **Revisão independente.** Cada PR passou por revisão em contexto separado (Padrões e Especificação): #22 tratou 12 achados; #24 cobriu 8 critérios e tratou 4; #29 teve três rodadas; #30, duas; #32 registra zero achados em Padrões e zero bugs confirmados em Especificação. Não é garantia de ausência de erro.
 
-**Aceite manual.** O checklist de oito itens da #6 foi executado com o conjunto fictício e registrado na #21. Confirmou importação sem perda; temas e “Sem tema”; estudo, linha e trecho visíveis; os pares A01/A05 e A02/A07; prompt copiado e atualizado; uso local sem internet; e uso no ChatGPT, com a possível divergência A03/A08. A contagem humana foi de dois pares em cada método, com zero marcações extras no app.
+**Aceite manual.** O checklist de oito itens da #6 foi executado com o conjunto fictício e registrado na #21: importação sem perda; temas e “Sem tema”; estudo, linha e trecho visíveis; pares A01/A05 e A02/A07; prompt copiado e atualizado; uso local sem internet; e uso no ChatGPT, com a possível divergência A03/A08. A contagem humana foi de dois pares por método, com zero marcações extras no app.
 
-**Comparação de tempo.** A #21 registra 20min15s no método manual e 1min12s para gerar o prompt e receber a resposta no ChatGPT. O registro ressalva que a abrangência das saídas foi diferente e que familiaridade e ordem não foram controladas; não é prova geral de desempenho.
+**Comparação de tempo.** A #21 registra 20min15s no método manual e 1min12s com o prompt no ChatGPT, mas ressalva abrangência diferente e falta de controle de familiaridade e ordem; não é prova geral de desempenho.
 
-**Outras verificações.** Foram registrados: cinco telas; 390 px e 1280 px; teclado com foco visível; `<script>` tratado como texto; 300 linhas sintéticas; e 38 ms em medição local. Não há CI nem lint; não se presume esteira automática.
+**Outras verificações.** Foram registrados: cinco telas; 390 px e 1280 px; foco visível; `<script>` tratado como texto; 300 linhas sintéticas; e 38 ms em medição local. Não há CI (verificação automática a cada mudança) nem lint (análise automática de estilo e erros).
 
 ## 7. Limitações conhecidas
 
-- **Sem CI (verificação automática), sem lint (análise de estilo) e com testes de navegador opcionais.** A verificação é local; sem `SINTESE_CHROME`, 7 testes são ignorados e a suíte de 104 só aparece com Chrome/Chromium instalado.
-- **Aceite humano não exaustivo e medições pontuais.** O checklist foi cumprido com o conjunto fictício; não há registro de teste em todos os dispositivos, navegadores ou leitores de tela, nem certificação de acessibilidade. Os 38 ms e as 300 linhas são uma observação de um computador.
-- **Repetição e contradições não são automáticas.** A regra de repetição compara texto, usa os quatro primeiros caracteres das palavras e pode gerar falsos positivos e falsos negativos; o limite de 50 pares pendentes pode esconder candidatos. O app não classifica divergências: mantém desfecho e direção visíveis e deixa a análise para o prompt e para a pesquisadora.
+- **Sem CI, sem lint e testes de navegador opcionais.** A verificação é local; sem `SINTESE_CHROME`, 7 testes são ignorados.
+- **Aceite humano não exaustivo.** O checklist foi cumprido com o conjunto fictício; não há registro de teste em todos os dispositivos, navegadores ou leitores de tela, nem certificação de acessibilidade. Os 38 ms e as 300 linhas vêm de um computador.
+- **Repetição e contradições não são automáticas.** A regra compara texto, usa os quatro primeiros caracteres das palavras e pode gerar falsos positivos e negativos; o limite de 50 pares pendentes pode esconder candidatos. O app não classifica divergências: mostra desfecho e direção e deixa a análise para o prompt e a pesquisadora.
 - **O prompt não garante obediência da IA.** As regras reduzem citações inventadas e instruções maliciosas, mas não eliminam esses riscos; a resposta precisa ser conferida por uma pessoa.
 - **Comparação de tempo e planilha real.** Os tempos de 20min15s e 1min12s têm escopo diferente e não controlam familiaridade ou ordem; o teste com planilha real é opcional e não há registro de que tenha sido feito.
 - **Versões não registradas.** Não há registro das versões exatas de Node.js, Chrome, Edge ou Firefox usadas no aceite. `[PREENCHER: versões exatas usadas no aceite manual e nos testes]`
 
 ## 8. Reprodutibilidade
 
-**Para abrir o app:** abra a pasta `app/`, dê duplo clique em `sintese.html` e, na tela “1. Importar planilha”, escolha `dados/estudos-ficticios.csv` (ou a mesma planilha em `.xlsx`). Confira o resumo: 10 achados, 10 estudos, 18 colunas reconhecidas e quatro avisos.
+**Para abrir:** abra a pasta `app/`, dê duplo clique em `sintese.html` e, na tela “1. Importar planilha”, escolha `dados/estudos-ficticios.csv` (ou a mesma planilha em `.xlsx`). Confira o resumo: 10 achados, 10 estudos, 18 colunas e quatro avisos.
 
 **Para rodar os testes:** é preciso Node.js 18 ou mais novo; não é necessário instalar pacotes.
 
@@ -89,20 +89,20 @@ A verificação combinou testes automatizados, revisão independente e aceite ma
 node --test testes/*.test.js
 ```
 
-No Windows/PowerShell, com Chrome no caminho padrão:
+Windows/PowerShell, com Chrome no caminho padrão:
 
 ```powershell
 $env:SINTESE_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 node --test testes/*.test.js
 ```
 
-No macOS:
+macOS:
 
 ```sh
 SINTESE_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' node --test testes/*.test.js
 ```
 
-Sem `SINTESE_CHROME`, os testes de navegador são ignorados; com a variável, a suíte registrada no fechamento é de 104 testes aprovados. O roteiro do aceite manual está no `README.md` e o resultado está na Issue #21.
+Sem `SINTESE_CHROME`, os testes de navegador são ignorados; com a variável, o fechamento registrou 104 testes aprovados. O roteiro do aceite manual está no `README.md` e o resultado na Issue #21.
 
 **Onde conferir as fontes:** Issues #6, #13 e #21; PRs #12, #22–#27 e #29–#32. O commit de integração final usado como base é `556acf0`.
 

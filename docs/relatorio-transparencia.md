@@ -24,10 +24,10 @@ A maior lacuna de registro é o nome e a versão dos modelos usados no desenvolv
 |---|---|---|---|
 | Descoberta e decisões de produto | A especificação diz que deriva do mapa #1 e das decisões #2–#11 | `[PREENCHER: modelo/ferramenta usada na descoberta]` | Issue #13 |
 | Especificação do MVP | A Issue #13 fixa problema, histórias, decisões e critérios (MVP = versão mínima do produto); o conjunto de tecnologias e bibliotecas ficou para a implementação | `[PREENCHER: modelo/ferramenta usada na especificação]` | Issue #13 |
-| Implementação por fatia | PRs #22–#27 e #29–#32 registram branches, commits, testes e revisões; o PR #30 cita o “T3 Code” como ambiente de uma revisão | `[PREENCHER: modelo e versão do agente de implementação]` | PRs #22–#32 |
+| Implementação por fatia | PRs #22–#27 e #29–#32 registram branches, commits, testes e revisões; o PR #30 cita o “T3 Code” como ambiente de uma revisão | `[PREENCHER: modelo e versão do agente de implementação]` | PRs #22–#27 e #29–#32 |
 | Revisão independente | O PR #22 registra a habilidade `code-review` com dois agentes auxiliares em contextos separados (Padrões e Especificação); o PR #30 registra revisão em conversa separada do T3 Code | `[PREENCHER: modelo e versão dos revisores]` | PRs #22, #30 e #32 |
-| Testes automatizados | A suíte usa Node.js (programa que executa JavaScript fora do navegador) e a biblioteca padrão; os testes de navegador usam Chrome por um canal local de comunicação | Não se aplica modelo generativo em tempo de execução; o código dos testes foi produzido com apoio de IA | PRs #22–#32; `README.md` |
-| Aceite manual | A pessoa usuária abriu o app, importou o CSV fictício, percorreu as telas, cronometrou a comparação e autorizou o aceite | Não se aplica | Issue #21 |
+| Testes automatizados | A suíte usa Node.js (programa que executa JavaScript fora do navegador) e a biblioteca padrão; os testes de navegador usam Chrome por um canal local de comunicação | Não se aplica modelo generativo em tempo de execução; o código dos testes foi produzido com apoio de IA | PRs #22–#27 e #29–#32; `README.md` |
+| Aceite manual | A integrante e a pessoa usuária usaram o app com o CSV fictício; a integrante relatou tempos e impressões, e a pessoa usuária autorizou o aceite | Não se aplica | Issue #21 |
 | Uso do prompt no chat | O prompt foi colado no ChatGPT e a resposta foi registrada na #21; a #13 também se refere a ChatGPT/Claude como destino possível | ChatGPT; `[PREENCHER: versão do ChatGPT usada]` | Issue #21 |
 | Redação deste relatório | Documento redigido por um agente de IA nesta thread, a pedido do estudante | Modelo indicado pelo ambiente: DeepSeek V4.1 Flash Free (`opencode/deepseek-v4.1-flash-free`) | Esta thread |
 
@@ -38,12 +38,12 @@ A maior lacuna de registro é o nome e a versão dos modelos usados no desenvolv
 | Atividade | Trabalho humano | Trabalho de IA | Evidência |
 |---|---|---|---|
 | Definir o problema e o público | A pessoa usuária descreveu a dor da síntese manual e o risco de citação inventada; a Issue #13 registra o problema | `[PREENCHER: participação da IA na descoberta]` | Issue #13 |
-| Definir critérios de sucesso | A pessoa usuária acordou os oito itens, incluindo os obrigatórios e os “bom o suficiente” | `[PREENCHER: participação da IA na redação do checklist]` | Issue #6 |
+| Definir critérios de sucesso | A pessoa usuária acordou os 12 critérios: seis obrigatórios, dois de evidência de uso e quatro “bom o suficiente” | `[PREENCHER: participação da IA na redação do checklist]` | Issue #6 |
 | Decidir escopo e privacidade | A pessoa usuária aprovou o que entra, o que fica fora e a regra de só usar dados fictícios | A IA implementou as regras e os avisos | Issues #6 e #13 |
-| Escrever o código | A pessoa usuária autorizou as fatias e fez o aceite manual | A IA implementou o app em arquivo único, por Issue, com testes e PR | PRs #22–#32 |
-| Revisar o código | A pessoa usuária autorizou a integração depois da revisão | A IA revisou em contexto separado, apontou achados e corrigiu | PRs #22–#32 |
-| Testar | A pessoa usuária fez o aceite manual no navegador, com dados fictícios, e relatou tempos e impressões | A IA escreveu e executou a suíte automatizada, inclusive testes de navegador | Issue #21; PRs #22–#32 |
-| Usar o prompt no chat | A pessoa usuária colou o prompt no ChatGPT e conferiu a resposta | O app apenas gera o texto; não chama IA nem valida a resposta | Issue #21 |
+| Escrever o código | A pessoa usuária autorizou as fatias e fez o aceite manual | A IA implementou o app em arquivo único, por Issue, com testes e PR | PRs #22–#27 e #29–#32 |
+| Revisar o código | A pessoa usuária autorizou a integração depois da revisão | A IA revisou em contexto separado, apontou achados e corrigiu | PRs #22–#27 e #29–#32 |
+| Testar | A integrante fez o aceite manual no navegador, com dados fictícios, e relatou tempos e impressões; a pessoa usuária confirmou e autorizou | A IA escreveu e executou a suíte automatizada, inclusive testes de navegador | Issue #21; PRs #22–#27 e #29–#32 |
+| Usar o prompt no chat | A pessoa usuária relatou e confirmou o uso do prompt no ChatGPT; as respostas foram registradas na #21 | O app apenas gera o texto; não chama IA nem valida a resposta | Issue #21 |
 | Decidir publicar e encerrar | A pessoa usuária autorizou expressamente integrar o código, enviá-lo ao GitHub e encerrar a #21 | A IA executou as operações autorizadas e registrou o resultado | Issue #21; PR #32 |
 | Julgar clinicamente | A pessoa usuária e a revisão humana continuam responsáveis | A IA não emite julgamento clínico nem valida resultados | Issue #13 |
 
@@ -51,7 +51,7 @@ A maior lacuna de registro é o nome e a versão dos modelos usados no desenvolv
 
 O app foi construído em fatias pequenas, cada uma com uma Issue, uma branch, testes e um PR. O padrão registrado é: implementar, rodar a suíte local, abrir o PR com evidências, passar por revisão independente, corrigir os achados e integrar somente depois da autorização da pessoa usuária.
 
-A tabela abaixo segue a numeração das fatias da especificação, não a data de integração. O PR #24 (Temas) foi integrado antes do #25 (leitura de `.xlsx`).
+A tabela segue a numeração das fatias (Issues #14–#21 e #28), não a data de integração: o PR #24 (Temas) foi integrado antes do #25 (leitura de `.xlsx`), e o #30 (fatia 09) antes do #31 e do #32.
 
 | Fatia | PR | O que entrou | Testes registrados |
 |---|---|---|---|
@@ -61,9 +61,9 @@ A tabela abaixo segue a numeração das fatias da especificação, não a data d
 | 04 | #24 | Temas, criação, renomeação, exclusão e vínculo múltiplo | 35/35 |
 | 05 | #27 | Matriz de síntese rastreável | 72/72 |
 | 06 | #29 | Possível repetição entre estudos | 90/90 |
-| 09 | #30 | Repetição na matriz | 93/93 |
 | 07 | #31 | Prompt de verificação | 98/98 |
 | 08 | #32 | Fechamento, acessibilidade e privacidade | 104/104 com Chrome; 97 + 7 ignorados sem Chrome |
+| 09 | #30 | Repetição na matriz | 93/93 |
 
 O código é um único HTML, sem dependências. O núcleo fica entre marcadores e é extraído pelos testes; a interface é separada. Os testes de navegador abrem o arquivo local e usam um canal local de comunicação com o Chrome, sem servidor e sem biblioteca de automação. Não há CI (verificação automática) nem lint (análise de estilo) no repositório; a verificação é local e registrada nos PRs.
 
@@ -124,7 +124,7 @@ Não há registro de incidente com dados reais, segredo exposto ou envio não au
 | Limite de 50 pares | O limite podia esconder candidatos pendentes | O limite passou a valer só para pendentes; decididos continuam visíveis e liberam vaga | PR #29, commit `6350886` |
 | Teste do prompt falhando | O teste falhava por ausência de `gerar-prompt`; a prévia continuava “atualizada” após editar o contexto | Implementação e invalidação corrigidas e cobertas por regressão | PR #31 |
 | Planilha com acentos corrompidos | Uma planilha enviada pela integrante tinha acentos corrompidos em células | Original preservado; problema não atribuído ao app; orientação para corrigir a partir da fonte | Issue #21 |
-| Documentos não publicados | Dois documentos de teste não foram anexados ao GitHub | Foram lidos sem alteração e preservados; nenhum anexo foi publicado | Issue #21 |
+| Documentos não publicados | Quatro arquivos de teste (três `.docx` e um `.xlsx`) não foram anexados ao GitHub | Foram lidos sem alteração e preservados; nenhum anexo foi publicado | Issue #21 |
 | Revisões reprovadas ou com achados | PRs tiveram rodadas de revisão com achados, inclusive uma reprovação inicial no #29 | Achados tratados e nova rodada executada | PRs #22, #24, #29, #30 e #31 |
 
 ## 9. O que falta registrar
