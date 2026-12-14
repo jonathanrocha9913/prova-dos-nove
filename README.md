@@ -1,8 +1,8 @@
-# primeiro-projeto-ia
+# Prova dos Nove
 
-Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de software, com apoio das skills do curso.
+**Síntese rastreável de revisões sistemáticas — local, offline e sem envio de dados.**
 
-## O app de síntese
+![Tela inicial do app Prova dos Nove](docs/imagens/prova-dos-nove-inicio.png)
 
 Aplicativo local de apoio à síntese de uma revisão sistemática: lê a planilha de
 extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
@@ -12,6 +12,22 @@ rastreável por tema (com expansão por mouse e teclado, edição preservando c�
 e vínculos e cópia em texto/tabulação), sinaliza possíveis repetições entre
 estudos para confirmação humana e gera o prompt de verificação aprovado.
 Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
+
+**O que o app faz:**
+
+- importa a planilha de extração em `.csv` ou `.xlsx` sem usar a internet;
+- mostra cada achado com estudo, linha e trecho-fonte, para a conferência ser rastreável;
+- organiza os achados por tema e monta a **Matriz de síntese**;
+- sinaliza possíveis repetições entre estudos e só as marca como repetidas após confirmação humana;
+- gera o prompt de verificação para você colar, por escolha própria, em outro serviço de IA.
+
+**O que o app não faz:**
+
+- não usa IA por dentro e não envia dados para a internet; o app é um arquivo único que roda no navegador;
+- não guarda a planilha: ao fechar a página, o conteúdo carregado some;
+- não é ferramenta clínica validada e não substitui a revisão humana.
+
+## Como usar
 
 ### Como abrir o app
 
@@ -159,6 +175,8 @@ a decisão, porque esses campos não entram na regra. **Mover o achado de tema**
 (vincular ou desvincular) ou **excluir um tema** também descarta as decisões dos
 pares que envolvem o achado, pois o tema faz parte da regra; o par precisa ser
 confirmado de novo.
+
+## Testes e aceite manual
 
 ### O que os testes cobrem
 
@@ -327,6 +345,20 @@ fechar a #21 enquanto faltarem a experiência em outro chat e a comparação hum
 app/sintese.html          app em arquivo único (núcleo + leitor .xlsx offline + interface)
 dados/estudos-ficticios.* conjunto fictício de teste (Issue #5)
 testes/                   testes do núcleo, prompt e navegador; fixture do modelo aprovado
-docs/                     pesquisas e documentação de agentes
+docs/                     pesquisas, imagens e documentação de agentes
 GLOSSARY.md               vocabulário do domínio
+LICENSE                   licença MIT do projeto
+CITATION.cff              ficha de citação do projeto
 ```
+
+## Licença e citação
+
+O projeto usa a licença MIT (veja [LICENSE](LICENSE)). O titular é
+**Equipe Prova dos Nove UNIFESP**. Para citar o app em trabalhos acadêmicos,
+use o arquivo [CITATION.cff](CITATION.cff) ou o botão **Cite this repository**
+na página do repositório no GitHub.
+
+## Sobre o projeto
+
+Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de
+software, com apoio das skills do curso.
