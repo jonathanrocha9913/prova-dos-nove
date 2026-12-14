@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "Se você usar este aplicativo em um trabalho acadêmico, cite-o com os dados abaixo."
+title: "Prova dos Nove: app local e offline para síntese rastreável de revisões sistemáticas"
+abstract: >-
+  Aplicativo local e offline de apoio à síntese de revisões sistemáticas.
+  Não é ferramenta clínica validada.
+type: software
+authors:
+  - name: "Equipe Prova dos Nove UNIFESP"
+license: MIT
+keywords:
+  - revisão sistemática
+  - síntese
+  - rastreabilidade
+  - app offline
+  - privacidade
+  - pesquisa em saúde
