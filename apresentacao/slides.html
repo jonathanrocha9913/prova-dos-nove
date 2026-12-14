@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>App de síntese para revisão sistemática — apresentação</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f7f5ef;
+    --surface:#fffdf8;
+    --ink:#13211d;
+    --muted:#54615d;
+    --accent:#0d6b58;
+    --accent-dark:#0a5546;
+    --line:#ddd7ca;
+    --font-sans:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --font-serif:Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    --pad-x:clamp(20px, 5vw, 84px);
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--font-sans);
+    overflow:hidden;
+  }
+  [hidden]{display:none !important}
+
+  .sr-only{
+    position:absolute;
+    width:1px;height:1px;
+    margin:-1px;padding:0;border:0;
+    clip:rect(0 0 0 0);
+    clip-path:inset(50%);
+    overflow:hidden;
+    white-space:nowrap;
+  }
+
+  .progress{
+    position:fixed;top:0;left:0;z-index:50;
+    height:3px;width:0;
+    background:var(--accent);
+    transition:width .25s ease;
+  }
+
+  .slide{
+    position:fixed;
+    inset:0;
+    display:none;
+    flex-direction:column;
+    padding:clamp(18px, 3.4vh, 38px) var(--pad-x) clamp(112px, 15vh, 156px);
+    overflow-y:auto;
+    background:
+      radial-gradient(1100px 520px at 88% 8%, rgba(13,107,88,.06), transparent 62%),
+      var(--bg);
+  }
+  .slide.is-active{display:flex}
+
+  .slide-top{
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    gap:12px;
+    flex:0 0 auto;
+    min-height:44px;
+  }
+
+  .time-badge{
+    font-size:clamp(14px, 1.05vw, 17px);
+    font-variant-numeric:tabular-nums;
+    letter-spacing:.04em;
+    color:var(--accent);
+    border:1.5px solid var(--accent);
+    border-radius:999px;
+    padding:.45em .9em;
+    background:rgba(255,253,248,.75);
+    white-space:nowrap;
+  }
+
+  .slide-main{
+    position:relative;
+    z-index:1;
+    width:100%;
+    max-width:1180px;
+    margin:auto;
+    padding:clamp(10px, 2vh, 28px) 0;
+  }
+
+  h1{
+    margin:0;
+    max-width:22ch;
+    font-family:var(--font-serif);
+    font-weight:600;
+    font-size:clamp(38px, 5.2vw, 72px);
+    line-height:1.04;
+    letter-spacing:-.02em;
+    text-wrap:balance;
+    color:var(--ink);
+  }
+
+  .rule{
+    width:72px;
+    height:5px;
+    margin:clamp(16px, 2.4vh, 28px) 0 clamp(22px, 3vh, 34px);
+    background:var(--accent);
+    border-radius:2px;
+  }
+
+  .points{
+    list-style:none;
+    margin:0;
+    padding:0;
+    max-width:1000px;
+    display:flex;
+    flex-direction:column;
+    gap:clamp(10px, 1.5vh, 18px);
+  }
+  .points li{
+    position:relative;
+    padding-left:1.5em;
+    font-size:clamp(24px, 1.95vw, 33px);
+    line-height:1.32;
+    text-wrap:pretty;
+    overflow-wrap:break-word;
+  }
+  .points li::before{
+    content:"";
+    position:absolute;
+    left:.12em;
+    top:.55em;
+    width:.4em;
+    height:.4em;
+    background:var(--accent);
+    border-radius:2px;
+  }
+  .points b{color:var(--accent);font-weight:700}
+
+  .slide--decisions .points{counter-reset:dec}
+  .slide--decisions .points li{padding-left:2.15em}
+  .slide--decisions .points li::before{
+    counter-increment:dec;
+    content:counter(dec, decimal-leading-zero);
+    top:.02em;
+    left:0;
+    width:auto;
+    height:auto;
+    background:none;
+    border-radius:0;
+    font-family:var(--font-serif);
+    font-size:.82em;
+    font-weight:700;
+    line-height:1.55;
+    color:var(--accent);
+  }
+
+  .ghost{
+    position:absolute;
+    right:clamp(8px, 2vw, 28px);
+    top:50%;
+    transform:translateY(-50%);
+    z-index:0;
+    font-family:var(--font-serif);
+    font-size:clamp(180px, 24vw, 340px);
+    line-height:.72;
+    color:rgba(13,107,88,.07);
+    pointer-events:none;
+    user-select:none;
+  }
+
+  .slide:focus-visible{
+    outline:3px solid var(--accent);
+    outline-offset:-3px;
+  }
+
+  .site-footer{
+    position:fixed;
+    left:0;right:0;bottom:0;
+    z-index:20;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    padding:12px var(--pad-x);
+    border-top:1px solid var(--line);
+    background:rgba(247,245,239,.97);
+    color:var(--muted);
+    font-size:13px;
+    letter-spacing:.02em;
+  }
+  #counter{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .footer-hint{
+    font-size:12px;
+    letter-spacing:.03em;
+    color:var(--muted);
+    text-align:center;
+  }
+  .footer-title{
+    font-size:13px;
+    font-weight:600;
+    color:var(--ink);
+    text-align:right;
+  }
+
+  .controls{
+    position:fixed;
+    right:var(--pad-x);
+    bottom:58px;
+    z-index:25;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .controls button{
+    width:42px;height:42px;
+    display:grid;
+    place-items:center;
+    border:1px solid var(--line);
+    border-radius:9px;
+    background:var(--surface);
+    color:var(--ink);
+    font:600 16px/1 var(--font-sans);
+    cursor:pointer;
+  }
+  .controls button:hover{
+    border-color:var(--accent);
+    color:var(--accent);
+  }
+  .controls button[aria-pressed="true"]{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#fff;
+  }
+  .controls button:focus-visible{
+    outline:3px solid var(--accent-dark);
+    outline-offset:3px;
+  }
+
+  .timer{
+    position:fixed;
+    top:18px;left:var(--pad-x);
+    z-index:25;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:8px 12px;
+    border:1px solid var(--accent);
+    border-radius:999px;
+    background:var(--surface);
+    color:var(--accent);
+    font-size:16px;
+    font-weight:600;
+    font-variant-numeric:tabular-nums;
+  }
+  .timer-dot{
+    width:8px;height:8px;
+    border-radius:50%;
+    background:var(--accent);
+    animation:pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{opacity:1}
+    50%{opacity:.35}
+  }
+
+  .notes-panel{
+    position:fixed;
+    left:0;right:0;bottom:0;
+    z-index:40;
+    height:40vh;
+    overflow-y:auto;
+    padding:clamp(16px, 2.4vh, 24px) var(--pad-x) 26px;
+    background:var(--surface);
+    border-top:4px solid var(--accent);
+    box-shadow:0 -18px 40px rgba(19,33,29,.16);
+  }
+  .notes-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:8px;
+    color:var(--accent);
+    font-size:14px;
+    font-weight:700;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+  }
+  .notes-close{
+    flex:0 0 auto;
+    min-height:36px;
+    padding:8px 14px;
+    border:1px solid var(--line);
+    border-radius:999px;
+    background:var(--surface);
+    color:var(--ink);
+    font:600 13px/1 var(--font-sans);
+    letter-spacing:.02em;
+    text-transform:none;
+    white-space:nowrap;
+    cursor:pointer;
+  }
+  .notes-close:hover{
+    border-color:var(--accent);
+    color:var(--accent);
+  }
+  .notes-close:focus-visible{
+    outline:3px solid var(--accent-dark);
+    outline-offset:3px;
+  }
+  .notes-text{
+    margin:0;
+    max-width:88ch;
+    font-size:clamp(19px, 1.35vw, 23px);
+    line-height:1.62;
+    color:var(--ink);
+    text-wrap:pretty;
+  }
+  body.notes-open .slide{padding-bottom:calc(40vh + 130px)}
+
+  @media (max-width:900px){
+    .ghost{display:none}
+  }
+
+  @media (max-width:700px){
+    .slide{padding:18px 18px 118px}
+    h1{font-size:clamp(32px, 9vw, 42px);max-width:none}
+    .rule{width:56px;height:4px;margin:14px 0 20px}
+    .points{gap:12px}
+    .points li{font-size:24px;padding-left:1.35em}
+    .time-badge{font-size:13px;padding:.4em .75em}
+    .timer{top:12px;left:14px;font-size:14px;padding:6px 10px}
+    .controls{right:14px;bottom:64px;gap:6px}
+    .controls button{width:40px;height:40px}
+    .site-footer{flex-wrap:wrap;gap:4px 12px;padding:10px 18px;font-size:11px}
+    .footer-hint{display:none}
+    .footer-title{font-size:11px;text-align:left}
+    .notes-panel{height:56vh;padding:16px 18px 24px}
+    .notes-head{font-size:12px}
+    .notes-close{font-size:11px;min-height:32px;padding:6px 10px}
+    .notes-text{font-size:19px}
+    body.notes-open .slide{padding-bottom:calc(56vh + 130px)}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .slide.is-active{animation:none}
+    .progress{transition:none}
+    .timer-dot{animation:none}
+    *{scroll-behavior:auto !important}
+  }
+
+  @media print{
+    @page{size:A4 landscape;margin:0}
+
+    html,body{
+      height:auto;
+      background:#fff;
+      overflow:visible;
+    }
+
+    .progress,.controls,.timer,.notes-panel,.site-footer,.ghost{
+      display:none !important;
+    }
+
+    .slide{
+      position:static;
+      display:flex !important;
+      width:297mm;
+      height:209mm;
+      padding:15mm 18mm;
+      overflow:hidden;
+      background:#fff;
+      page-break-after:always;
+      break-after:page;
+      animation:none;
+    }
+    .slide:last-of-type{
+      page-break-after:auto;
+      break-after:auto;
+    }
+
+    .slide-top{min-height:0}
+    .slide-main{margin:0;max-width:none;padding:8mm 0 0}
+    h1{font-size:30pt;line-height:1.05;max-width:none}
+    .rule{width:16mm;height:1.4mm;margin:6mm 0 8mm}
+    .points{gap:4mm;max-width:none}
+    .points li{font-size:15.5pt;line-height:1.3}
+    .points b{color:var(--accent)}
+    .time-badge{font-size:10.5pt;padding:2mm 4mm;border-width:.5mm;background:#fff}
+    .slide--decisions .points li::before{font-size:14pt;line-height:1.4}
+
+    *{
+      -webkit-print-color-adjust:exact;
+      print-color-adjust:exact;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<main id="deck">
+
+  <section class="slide" data-title="Abertura" role="group" aria-roledescription="slide" aria-label="Slide 1 de 9: Abertura">
+    <div class="slide-top">
+      <span class="time-badge">0:00–0:45</span>
+    </div>
+    <div class="slide-main">
+      <h1>Abertura</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>App de síntese para revisão sistemática</li>
+        <li>Arquivo único, offline</li>
+        <li>10 minutos: o produto e o método</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">01</span>
+    <p class="notes-src" hidden>Vou apresentar um app que apoia a síntese de uma revisão sistemática. Ele lê a planilha de extração, mostra de onde veio cada achado, sinaliza quando dois estudos relatam a mesma coisa e gera um prompt para conferir o texto escrito com IA. É um arquivo único, offline, feito com agentes de IA — e o que eu vou mostrar é o método, não só o resultado.</p>
+  </section>
+
+  <section class="slide" data-title="O problema" role="group" aria-roledescription="slide" aria-label="Slide 2 de 9: O problema">
+    <div class="slide-top">
+      <span class="time-badge">0:45–2:00</span>
+    </div>
+    <div class="slide-main">
+      <h1>O problema</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>Síntese manual em planilha e Word</li>
+        <li>Repetição passa despercebida</li>
+        <li>Sem método para conferir texto com IA</li>
+        <li>Ferramentas prontas não avisam “mesmo achado”</li>
+        <li>IA inventa citação: <b>55%</b> (GPT-3.5) e <b>18%</b> (GPT-4)</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">02</span>
+    <p class="notes-src" hidden>A pesquisadora termina a extração e precisa agrupar os achados por tema, manter o rastro de cada um e perceber repetições. Hoje isso é planilha mais Word: lento, a repetição passa despercebida, e não há método para conferir o texto que a IA ajudou a escrever. Ferramentas como NVivo e EPPI-Reviewer agrupam, mas com codificação manual — nenhuma avisa ‘mesmo achado em outro estudo’. E a IA inventa citação com frequência.</p>
+  </section>
+
+  <section class="slide" data-title="O produto" role="group" aria-roledescription="slide" aria-label="Slide 3 de 9: O produto">
+    <div class="slide-top">
+      <span class="time-badge">2:00–3:00</span>
+    </div>
+    <div class="slide-main">
+      <h1>O produto</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>5 telas: importar, visão geral, temas, matriz, prompt</li>
+        <li>10 estudos fictícios</li>
+        <li><b>180 KB</b></li>
+        <li>Sem instalação, conta ou internet</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">03</span>
+    <p class="notes-src" hidden>Cinco telas: importar, visão geral, temas, matriz e prompt. Sem instalação, sem conta, sem internet. [Se demonstrar: importe o CSV, mostre 10 achados e 10 estudos, abra um achado e mostre a cadeia estudo, linha e trecho — 90 segundos no máximo.]</p>
+  </section>
+
+  <section class="slide" data-title="Como construí" role="group" aria-roledescription="slide" aria-label="Slide 4 de 9: Como construí">
+    <div class="slide-top">
+      <span class="time-badge">3:00–4:30</span>
+    </div>
+    <div class="slide-main">
+      <h1>Como construí</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li><b>8 etapas</b>, cada uma com artefato verificável</li>
+        <li>10 decisões de descoberta</li>
+        <li>50 histórias de usuário</li>
+        <li>8 tickets, um por vez</li>
+        <li>Branch, testes e PR em cada ticket</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">04</span>
+    <p class="notes-src" hidden>Não comecei pelo código. O projeto passou por oito etapas: mapa da descoberta, especificação, fatiamento em tickets, implementação um por vez, revisão independente e integração. Cada ticket em branch própria, com testes e PR. Nada de pedir o app inteiro para a IA.</p>
+  </section>
+
+  <section class="slide slide--decisions" data-title="Três decisões que eu tomei" role="group" aria-roledescription="slide" aria-label="Slide 5 de 9: Três decisões que eu tomei">
+    <div class="slide-top">
+      <span class="time-badge">4:30–6:00</span>
+    </div>
+    <div class="slide-main">
+      <h1>Três decisões que eu tomei</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>Identidade: autor + ano + código</li>
+        <li>Repetição por regra textual, não por IA</li>
+        <li>Prompt que exige código e trecho literal</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">05</span>
+    <p class="notes-src" hidden>Primeira: a identidade do estudo é autor, ano e código; sem isso, dois artigos ‘Silva 2020’ virariam um só. Segunda: a repetição é uma regra textual que compara conteúdo; mesmo tema ou mesmo número não basta, e quem confirma é a pesquisadora. Terceira: o prompt exige código para cada afirmação e proíbe citar trecho que não seja literal.</p>
+  </section>
+
+  <section class="slide" data-title="Segurança e privacidade" role="group" aria-roledescription="slide" aria-label="Slide 6 de 9: Segurança e privacidade">
+    <div class="slide-top">
+      <span class="time-badge">6:00–7:00</span>
+    </div>
+    <div class="slide-main">
+      <h1>Segurança e privacidade</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>Só dados fictícios</li>
+        <li>Repositório privado</li>
+        <li>Nenhuma requisição de rede</li>
+        <li>Planilha tratada como dado, não instrução</li>
+        <li>Não é ferramenta clínica validada</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">06</span>
+    <p class="notes-src" hidden>Só dados fictícios em tudo; repositório privado por ser tema de saúde; o app não acessa a rede; o conteúdo da planilha é tratado como dado, não como instrução; e há o aviso de que não é ferramenta clínica validada.</p>
+  </section>
+
+  <section class="slide" data-title="Evidências" role="group" aria-roledescription="slide" aria-label="Slide 7 de 9: Evidências">
+    <div class="slide-top">
+      <span class="time-badge">7:00–8:30</span>
+    </div>
+    <div class="slide-main">
+      <h1>Evidências</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li><b>104</b> testes, zero falhas</li>
+        <li><b>8</b> critérios de sucesso verificados</li>
+        <li><b>2</b> pares repetidos marcados, nenhum a mais</li>
+        <li>Contradição tratada como contradição</li>
+        <li><b>20min15s</b> manual → <b>1min12s</b> com o app</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">07</span>
+    <p class="notes-src" hidden>Cento e quatro testes, zero falhas. Os oito critérios de sucesso verificados e registrados. O app marcou exatamente os dois pares repetidos plantados, nenhum a mais, e tratou o par contraditório como contradição, não repetição. Resultado de tempo: vinte minutos e quinze segundos no manual contra um minuto e doze segundos com o app mais ChatGPT.</p>
+  </section>
+
+  <section class="slide" data-title="O que deu errado e qual foi meu papel" role="group" aria-roledescription="slide" aria-label="Slide 8 de 9: O que deu errado e qual foi meu papel">
+    <div class="slide-top">
+      <span class="time-badge">8:30–9:15</span>
+    </div>
+    <div class="slide-main">
+      <h1>O que deu errado e qual foi meu papel</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>Dependência travou o paralelo</li>
+        <li>Ticket sem evidência de revisão</li>
+        <li>Sem verificação automática no GitHub</li>
+        <li>Defeito de layout só apareceu no uso</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">08</span>
+    <p class="notes-src" hidden>Quase tudo dependia de um único ticket, e isso travou o paralelo. Um ticket foi fechado sem registrar a evidência da revisão. Não havia verificação automática no GitHub. E foi no teste manual que apareceu uma coluna com texto cortado — defeito que só quem usa encontra. Eu não escrevi o código: defini o problema, tomei as decisões, aprovei a especificação, verifiquei cada entrega e conduzi a revisão independente com um modelo diferente do que construiu.</p>
+  </section>
+
+  <section class="slide" data-title="Fechamento" role="group" aria-roledescription="slide" aria-label="Slide 9 de 9: Fechamento">
+    <div class="slide-top">
+      <span class="time-badge">9:15–9:30</span>
+    </div>
+    <div class="slide-main">
+      <h1>Fechamento</h1>
+      <div class="rule"></div>
+      <ul class="points">
+        <li>Entregue, com <b>8 critérios</b> comprovados</li>
+        <li>Processo repetível</li>
+        <li>Decisão antes do código</li>
+        <li>Ticket pequeno</li>
+        <li>Revisão independente e aceite humano</li>
+      </ul>
+    </div>
+    <span class="ghost" aria-hidden="true">09</span>
+    <p class="notes-src" hidden>Está entregue, com os oito critérios comprovados e um processo que qualquer colega pode repetir. O que eu levo é o método: decisão registrada antes do código, ticket pequeno, revisão independente e aceite humano.</p>
+  </section>
+
+</main>
+
+<aside class="notes-panel" id="notes-panel" hidden aria-label="Notas do apresentador">
+  <div class="notes-head">
+    <span id="notes-title">Notas — slide 1 de 9</span>
+    <button type="button" class="notes-close" id="notes-close" aria-label="Ocultar notas do apresentador">Fechar (N)</button>
+  </div>
+  <p class="notes-text" id="notes-text"></p>
+</aside>
+
+<div class="timer" id="timer" hidden aria-hidden="true">
+  <span class="timer-dot"></span>
+  <span id="timer-value">00:00</span>
+</div>
+
+<nav class="controls" aria-label="Controles da apresentação">
+  <button type="button" id="btn-prev" aria-label="Slide anterior" title="Slide anterior (←)">←</button>
+  <button type="button" id="btn-next" aria-label="Próximo slide" title="Próximo slide (→)">→</button>
+  <button type="button" id="btn-notes" aria-label="Mostrar notas do apresentador" aria-pressed="false" title="Notas do apresentador (N)">N</button>
+  <button type="button" id="btn-timer" aria-label="Mostrar cronômetro" aria-pressed="false" title="Cronômetro (T)">T</button>
+  <button type="button" id="btn-full" aria-label="Entrar em tela cheia" aria-pressed="false" title="Tela cheia (F)">F</button>
+</nav>
+
+<footer class="site-footer">
+  <span id="counter">slide 1 de 9</span>
+  <span class="footer-hint">← → navegar · N notas · T tempo · F tela cheia</span>
+  <span class="footer-title">App de síntese para revisão sistemática</span>
+</footer>
+
+<p class="sr-only" id="live" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var total = slides.length;
+  var index = -1;
+
+  var counter = document.getElementById('counter');
+  var progress = document.getElementById('progress');
+  var live = document.getElementById('live');
+  var notesPanel = document.getElementById('notes-panel');
+  var notesText = document.getElementById('notes-text');
+  var notesTitle = document.getElementById('notes-title');
+  var notesBtn = document.getElementById('btn-notes');
+  var timerBtn = document.getElementById('btn-timer');
+  var timerChip = document.getElementById('timer');
+  var timerValue = document.getElementById('timer-value');
+  var fullBtn = document.getElementById('btn-full');
+
+  var startTime = Date.now();
+  var timerId = null;
+  var timerVisible = false;
+
+  function show(n) {
+    n = Math.max(0, Math.min(total - 1, n));
+    if (n === index) { return; }
+
+    if (index >= 0) {
+      slides[index].classList.remove('is-active');
+      slides[index].setAttribute('aria-hidden', 'true');
+    }
+
+    index = n;
+    var slide = slides[index];
+    slide.classList.add('is-active');
+    slide.removeAttribute('aria-hidden');
+    slide.scrollTop = 0;
+
+    counter.textContent = 'slide ' + (index + 1) + ' de ' + total;
+    progress.style.width = (((index + 1) / total) * 100).toFixed(2) + '%';
+
+    updateNotes();
+
+    live.textContent = 'Slide ' + (index + 1) + ' de ' + total + ': ' + slide.getAttribute('data-title');
+  }
+
+  function updateNotes() {
+    var source = slides[index] ? slides[index].querySelector('.notes-src') : null;
+    notesText.textContent = source ? source.textContent.trim() : '';
+    notesTitle.textContent = 'Notas — slide ' + (index + 1) + ' de ' + total;
+  }
+
+  function toggleNotes(force) {
+    var open = typeof force === 'boolean' ? force : notesPanel.hidden;
+    notesPanel.hidden = !open;
+    document.body.classList.toggle('notes-open', open);
+    notesBtn.setAttribute('aria-pressed', open ? 'true' : 'false');
+    notesBtn.setAttribute('aria-label', open ? 'Ocultar notas do apresentador' : 'Mostrar notas do apresentador');
+  }
+
+  function formatElapsed(ms) {
+    var totalSeconds = Math.floor(ms / 1000);
+    var hours = Math.floor(totalSeconds / 3600);
+    var minutes = Math.floor((totalSeconds % 3600) / 60);
+    var seconds = totalSeconds % 60;
+    var mm = String(minutes).padStart(2, '0');
+    var ss = String(seconds).padStart(2, '0');
+    return hours > 0 ? hours + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  function tick() {
+    timerValue.textContent = formatElapsed(Date.now() - startTime);
+  }
+
+  function toggleTimer(force) {
+    timerVisible = typeof force === 'boolean' ? force : !timerVisible;
+    timerChip.hidden = !timerVisible;
+    timerBtn.setAttribute('aria-pressed', timerVisible ? 'true' : 'false');
+    timerBtn.setAttribute('aria-label', timerVisible ? 'Ocultar cronômetro' : 'Mostrar cronômetro');
+
+    if (timerVisible) {
+      tick();
+      if (timerId !== null) { window.clearInterval(timerId); }
+      timerId = window.setInterval(tick, 500);
+    } else if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function syncFullscreen() {
+    var active = isFullscreen();
+    fullBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    fullBtn.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Entrar em tela cheia');
+  }
+
+  function toggleFullscreen() {
+    if (isFullscreen()) {
+      if (document.exitFullscreen) { document.exitFullscreen(); }
+      else if (document.webkitExitFullscreen) { document.webkitExitFullscreen(); }
+      return;
+    }
+
+    var element = document.documentElement;
+    var request = element.requestFullscreen || element.webkitRequestFullscreen;
+    if (!request) { return; }
+
+    var result = request.call(element);
+    if (result && typeof result.catch === 'function') { result.catch(function () {}); }
+  }
+
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('webkitfullscreenchange', syncFullscreen);
+
+  document.addEventListener('keydown', function (event) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) { return; }
+
+    var target = event.target;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+
+    var key = event.key;
+
+    if ((key === ' ' || key === 'Enter') && target && target.tagName === 'BUTTON') {
+      return;
+    }
+
+    switch (key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+      case 'PageDown':
+      case ' ':
+      case 'Spacebar':
+        event.preventDefault();
+        show(index + 1);
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+      case 'PageUp':
+        event.preventDefault();
+        show(index - 1);
+        break;
+      case 'Home':
+        event.preventDefault();
+        show(0);
+        break;
+      case 'End':
+        event.preventDefault();
+        show(total - 1);
+        break;
+      case 'n':
+      case 'N':
+        event.preventDefault();
+        toggleNotes();
+        break;
+      case 't':
+      case 'T':
+        event.preventDefault();
+        toggleTimer();
+        break;
+      case 'f':
+      case 'F':
+        event.preventDefault();
+        toggleFullscreen();
+        break;
+      case 'Escape':
+        if (!notesPanel.hidden) { toggleNotes(false); }
+        break;
+    }
+  });
+
+  document.getElementById('btn-prev').addEventListener('click', function () { show(index - 1); });
+  document.getElementById('btn-next').addEventListener('click', function () { show(index + 1); });
+  notesBtn.addEventListener('click', function () { toggleNotes(); });
+  document.getElementById('notes-close').addEventListener('click', function () { toggleNotes(false); });
+  timerBtn.addEventListener('click', function () { toggleTimer(); });
+  fullBtn.addEventListener('click', toggleFullscreen);
+
+  show(0);
+})();
+</script>
+</body>
+</html>
