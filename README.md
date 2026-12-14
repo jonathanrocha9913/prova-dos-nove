@@ -2,7 +2,11 @@
 
 **Síntese rastreável de revisões sistemáticas — local, offline e sem envio de dados.**
 
-![Tela inicial do app Prova dos Nove](docs/imagens/prova-dos-nove-inicio.png)
+![Visão geral do app Prova dos Nove com o conjunto fictício de teste](docs/imagens/prova-dos-nove-visao-geral.png)
+
+Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de software, com apoio das skills do curso.
+
+## O app de síntese
 
 Aplicativo local de apoio à síntese de uma revisão sistemática: lê a planilha de
 extração (CSV ou Excel `.xlsx`, totalmente offline), mostra os achados com a
@@ -11,7 +15,7 @@ renomear, excluir e vincular sem perder achados), monta a **Matriz de síntese**
 rastreável por tema (com expansão por mouse e teclado, edição preservando código
 e vínculos e cópia em texto/tabulação), sinaliza possíveis repetições entre
 estudos para confirmação humana e gera o prompt de verificação aprovado.
-Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/primeiro-projeto-ia/issues/13).
+Especificação completa: Issue [#13](../../issues/13).
 
 **O que o app faz:**
 
@@ -26,8 +30,6 @@ Especificação completa: Issue [#13](https://github.com/jonathanrocha9913/prime
 - não usa IA por dentro e não envia dados para a internet; o app é um arquivo único que roda no navegador;
 - não guarda a planilha: ao fechar a página, o conteúdo carregado some;
 - não é ferramenta clínica validada e não substitui a revisão humana.
-
-## Como usar
 
 ### Como abrir o app
 
@@ -175,8 +177,6 @@ a decisão, porque esses campos não entram na regra. **Mover o achado de tema**
 (vincular ou desvincular) ou **excluir um tema** também descarta as decisões dos
 pares que envolvem o achado, pois o tema faz parte da regra; o par precisa ser
 confirmado de novo.
-
-## Testes e aceite manual
 
 ### O que os testes cobrem
 
@@ -357,8 +357,3 @@ O projeto usa a licença MIT (veja [LICENSE](LICENSE)). O titular é
 **Equipe Prova dos Nove UNIFESP**. Para citar o app em trabalhos acadêmicos,
 use o arquivo [CITATION.cff](CITATION.cff) ou o botão **Cite this repository**
 na página do repositório no GitHub.
-
-## Sobre o projeto
-
-Projeto de estudo para praticar o uso de agentes de IA no desenvolvimento de
-software, com apoio das skills do curso.
