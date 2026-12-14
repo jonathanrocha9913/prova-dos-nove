@@ -7,7 +7,10 @@ abstract: >-
 type: software
 authors:
   - name: "Equipe Prova dos Nove UNIFESP"
+version: "0.2.0"
+date-released: "2026-12-14"
 license: MIT
+repository-code: "https://github.com/jonathanrocha9913/prova-dos-nove"
 keywords:
   - revisão sistemática
   - síntese
