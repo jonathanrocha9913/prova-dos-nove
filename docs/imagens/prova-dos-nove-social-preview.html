@@ -6,8 +6,8 @@
   Fonte da arte de compartilhamento do Prova dos Nove (1280×640).
   Para gerar o PNG novamente, use uma janela de 1280×640 no Chrome, por exemplo:
   chrome --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,640 --screenshot=caminho/para/saida.png caminho/para/este-arquivo.html
-  Use somente dados fictícios, sintéticos ou verdadeiramente anonimizados.
-  A arte não é ferramenta clínica validada e não deve usar dados reais.
+  Use somente dados sintéticos ou verdadeiramente anonimizados.
+  A arte é ilustrativa e não deve mostrar dados reais.
 -->
 <style>
   * { box-sizing: border-box; }
@@ -32,7 +32,6 @@
   .chips { display: flex; gap: 12px; margin-top: 34px; }
   .chip { border: 1px solid rgba(255,255,255,.36); background: rgba(255,255,255,.10); border-radius: 999px; padding: 10px 18px; font-size: 16px; font-weight: 600; }
   .footer { position: fixed; left: 82px; bottom: 42px; font-size: 15px; color: #cfe0ef; }
-  .footer strong { color: #fff; }
   .card {
     position: absolute; right: 72px; top: 70px; width: 408px; height: 500px;
     background: #f7f8fa; border-radius: 22px; padding: 28px;
@@ -62,24 +61,24 @@
       <div class="chip">Offline</div>
       <div class="chip">Sem envio de dados</div>
     </div>
-    <div class="footer"><strong>Não é ferramenta clínica validada.</strong> Apoia a organização e a conferência da síntese.</div>
+    <div class="footer">Apoia a organização e a conferência da síntese.</div>
   </main>
 
   <aside class="card">
-    <h2>Matriz de síntese · exemplo fictício</h2>
+    <h2>Matriz de síntese · exemplo</h2>
     <div class="row">
       <span class="code">A01</span>
-      <div class="txt">Estudo fictício 01<small>Adesão ao tratamento · trecho-fonte visível</small></div>
+      <div class="txt">Estudo 01<small>Adesão ao tratamento · trecho-fonte visível</small></div>
     </div>
     <div class="row">
       <span class="code">A02</span>
-      <div class="txt">Estudo fictício 02<small>Adesão ao tratamento · trecho-fonte visível</small><span class="badge">Possível repetição</span></div>
+      <div class="txt">Estudo 02<small>Adesão ao tratamento · trecho-fonte visível</small><span class="badge">Possível repetição</span></div>
     </div>
     <div class="row">
       <span class="code">A03</span>
-      <div class="txt">Estudo fictício 03<small>Segurança do tratamento · trecho-fonte visível</small></div>
+      <div class="txt">Estudo 03<small>Segurança do tratamento · trecho-fonte visível</small></div>
     </div>
-    <div class="foot">Dados fictícios de teste. Nenhum dado real de pacientes ou participantes.</div>
+    <div class="foot">Exemplo ilustrativo. Nenhum dado real de pacientes ou participantes.</div>
   </aside>
 </body>
 </html>
